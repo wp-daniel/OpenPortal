@@ -21,6 +21,10 @@ import type {
 } from './types'
 import { avatarForm } from './users'
 
+type PrivacyConfirmation = { password: string } | { passkeyCredential: string }
+
+export const PASSKEYS_KEY = ['account-passkeys'] as const
+
 export const authApi = {
   session: (signal?: AbortSignal) => api.get<Session>('/api/auth/session', signal),
 
@@ -126,11 +130,12 @@ export const accountApi = {
   deletePasskey: (id: string) => api.delete<void>(`/api/account/passkeys/${encodeURIComponent(id)}`),
 
   /** A ZIP with everything the portal holds about the caller. */
-  exportData: (password: string) => api.postForFile('/api/account/data-export', { password }),
+  exportData: (proof: PrivacyConfirmation) => api.postForFile('/api/account/data-export', proof),
+  privacyPasskeyOptions: () => api.post<PublicKeyCredentialRequestOptionsJSON>('/api/account/privacy/passkey-options'),
   /** Schedules the deletion of the caller's account and signs them out (the antiforgery token goes with the identity). */
-  async requestDeletion(password: string): Promise<AccountDeletion> {
+  async requestDeletion(proof: PrivacyConfirmation): Promise<AccountDeletion> {
     try {
-      return await api.post<AccountDeletion>('/api/account/deletion', { password })
+      return await api.post<AccountDeletion>('/api/account/deletion', proof)
     } finally {
       invalidateAntiforgeryToken()
     }

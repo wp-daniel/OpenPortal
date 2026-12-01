@@ -5,8 +5,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Access.Application.Auditing;
+using OpenPortal.Access.Application.Notifications;
+using OpenPortal.Access.Domain.Applications;
 using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Auditing;
+using OpenPortal.SharedKernel.Notifications;
 using OpenPortal.SharedKernel.Time;
 
 namespace OpenPortal.Access.Infrastructure.Services;
@@ -53,6 +56,9 @@ internal sealed partial class AccessExpiryService : BackgroundService
         var audit = scope.ServiceProvider.GetRequiredService<IAuditTrail>();
         var now = _clock.UtcNow;
         var removed = 0;
+
+        await SendPersonalGrantRemindersAsync(db, scope.ServiceProvider.GetRequiredService<INotifier>(), now, cancellationToken)
+            .ConfigureAwait(false);
 
         var userGrants = await db.UserGrants.AsNoTracking().Where(grant => grant.ExpiresAtUtc != null && grant.ExpiresAtUtc <= now)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -150,6 +156,41 @@ internal sealed partial class AccessExpiryService : BackgroundService
         }
 
         return removed;
+    }
+
+    private static async Task SendPersonalGrantRemindersAsync(
+        AccessDbContext db, INotifier notifier, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var soon = now.AddDays(7);
+        var expiring = await (from grant in db.UserGrants.AsNoTracking()
+                              join app in db.Applications on grant.ApplicationId equals app.Id
+                              where grant.ExpiryReminderSentAtUtc == null && grant.ExpiresAtUtc > now
+                                  && grant.ExpiresAtUtc <= soon && app.Status == ApplicationStatus.Active
+                              select new { grant.ApplicationId, grant.UserId, grant.ExpiresAtUtc, app.DisplayName })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        foreach (var grant in expiring)
+        {
+            var claimed = await db.UserGrants.Where(candidate => candidate.ApplicationId == grant.ApplicationId
+                    && candidate.UserId == grant.UserId && candidate.ExpiresAtUtc == grant.ExpiresAtUtc
+                    && candidate.ExpiryReminderSentAtUtc == null)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(candidate => candidate.ExpiryReminderSentAtUtc, now), cancellationToken)
+                .ConfigureAwait(false);
+            if (claimed > 0)
+            {
+                await notifier.NotifyAsync(new Notice
+                {
+                    Type = AccessNotificationTypes.GrantExpiring,
+                    Audience = NoticeAudience.Users(grant.UserId),
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["application"] = grant.DisplayName,
+                        ["date"] = grant.ExpiresAtUtc?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+                    },
+                    Link = "/",
+                }, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

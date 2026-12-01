@@ -448,12 +448,17 @@ export interface UserAccess {
   readonly applications: readonly UserApplicationAccess[]
 }
 
-export interface LaunchpadItem {
+export interface ApplicationCatalogItem {
   readonly id: string
   readonly clientId: string
   readonly displayName: string
   readonly description: string | null
-  readonly baseUrl: string
+  readonly baseUrl: string | null
+  readonly outcome: UserApplicationAccess['outcome'] | 'mfa_required' | 'impersonation' | null
+  readonly expiresAtUtc: string | null
+  readonly canRequest: boolean
+  readonly renewableUntilUtc: string | null
+  readonly latestRequest: MyAccessRequest | null
   readonly iconUrl?: string | null
 }
 
@@ -659,6 +664,7 @@ export interface MyAccessRequest {
   readonly decidedAtUtc: string | null
   readonly decisionNote: string | null
   readonly grantedUntilUtc: string | null
+  readonly renewalOfExpiresAtUtc: string | null
 }
 
 /** An application the user cannot open but may ask for, with their latest request. */
@@ -682,6 +688,7 @@ export interface AccessRequest {
   readonly decidedBy: UserReference | null
   readonly decisionNote: string | null
   readonly grantedUntilUtc: string | null
+  readonly renewalOfExpiresAtUtc: string | null
   /** Role keys the approval granted. */
   readonly roles: readonly string[]
   /** The roles the application defines, to choose from when approving. */

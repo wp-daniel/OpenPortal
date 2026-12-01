@@ -27,6 +27,9 @@ public interface IUserLookupService
     /// <summary>The ids of every administrator account.</summary>
     Task<IReadOnlyList<Guid>> ListAdministratorIdsAsync(CancellationToken cancellationToken);
 
+    /// <summary>Account ids whose display name or email contains the search term.</summary>
+    Task<IReadOnlyList<Guid>> SearchIdsAsync(string search, CancellationToken cancellationToken);
+
     /// <summary>Returns the accounts that exist among <paramref name="userIds"/>; unknown ids are left out.</summary>
     Task<IReadOnlyList<UserReferenceDto>> FindManyAsync(
         IReadOnlyCollection<Guid> userIds,

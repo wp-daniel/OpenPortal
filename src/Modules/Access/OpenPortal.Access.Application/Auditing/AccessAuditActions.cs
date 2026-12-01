@@ -48,6 +48,8 @@ public static class AccessAuditActions
     /// <summary>An access review was started on an application (details: name, entries).</summary>
     public const string ReviewStarted = "access.review_started";
 
+    public const string ReviewScheduleChanged = "access.review_schedule_changed";
+
     /// <summary>An access review was completed (details: revoked count).</summary>
     public const string ReviewCompleted = "access.review_completed";
 

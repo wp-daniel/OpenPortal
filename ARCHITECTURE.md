@@ -269,13 +269,13 @@ application, and leaving the organization (or its deletion) is `invalid_grant`; 
 tokens for the applications that use organizations. The application keys its data by `org_id`. Grants stay
 per user and group: an organization says *which tenant*, a grant says *whether* the user may open the application.
 
-**Access requests.** An application can accept requests (`AllowAccessRequests`). The user's catalog
-(`GET /api/account/access-requests/catalog`: active, requestable, not yet granted) feeds the dashboard and the
-access-denied page; a request (`AccessRequest`: pending → approved / rejected / cancelled, at most one pending per
-user and application) is reviewed on the `access-requests` page. Approving creates an ordinary user grant through
-`UserGrantOperations` with the roles the reviewer chose, so a granted request is withdrawn like any grant and the
-access rule stays in `AccessQueries`. The user side never takes a user id as a parameter: the signed-in user comes
-from the host's `IAccessCaller`, as the calling application comes from `IApplicationApiCaller`.
+**Access requests.** An application can accept requests (`AllowAccessRequests`). Home
+(`GET /api/account/applications/catalog`) combines effective access with requests and temporary personal grants
+that can be renewed. The access-denied page uses the smaller `GET /api/account/access-requests/catalog` endpoint
+for applications the caller can request. The `access-requests` page reviews new requests and renewals. Approval
+and its grant commit together through `UserGrantOperations`. A renewal extends the original, still-active grant
+and keeps its current roles. The database allows one pending request per user and application. The user side
+gets the signed-in user from the host's `IAccessCaller`.
 
 **Keys.** Data Protection keys are persisted to `DataProtection:KeysPath` so sessions survive restarts and
 can be shared between instances (protect them at rest in production, e.g. `ProtectKeysWithCertificate`).

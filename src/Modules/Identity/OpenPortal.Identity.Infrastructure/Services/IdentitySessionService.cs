@@ -140,7 +140,7 @@ internal sealed class IdentitySessionService : ISessionService
 
     public async Task<Result<AccountSessionsDto>> ListForUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageSessions, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<AccountSessionsDto>.Failure(guard.Error);
@@ -155,7 +155,7 @@ internal sealed class IdentitySessionService : ISessionService
 
     public async Task<Result> RevokeForUserAsync(Guid userId, string sessionId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageSessions, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;

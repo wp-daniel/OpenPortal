@@ -123,6 +123,7 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
     private readonly INotifier _notifier;
     private readonly IAccountMessaging _messaging;
     private readonly PersonalAccessTokenStore _tokens;
+    private readonly SecuritySettingsStore _security;
 
     public IdentityAccountPrivacyService(
         UserManager<ApplicationUser> userManager,
@@ -133,9 +134,11 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
         IAuditTrail audit,
         INotifier notifier,
         IAccountMessaging messaging,
-        PersonalAccessTokenStore tokens)
+        PersonalAccessTokenStore tokens,
+        SecuritySettingsStore security)
     {
         _tokens = tokens;
+        _security = security;
         _userManager = userManager;
         _signInManager = signInManager;
         _userLookup = userLookup;
@@ -146,13 +149,26 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
         _messaging = messaging;
     }
 
-    public async Task<Result> ConfirmPasswordAsync(string password, string action, CancellationToken cancellationToken)
+    public async Task<Result<string>> PasskeyOptionsAsync(CancellationToken cancellationToken)
+    {
+        if (!(await _security.ReadAsync(cancellationToken).ConfigureAwait(false)).PasskeysEnabled)
+        {
+            return Result<string>.Failure(UserErrors.PasskeysDisabled);
+        }
+
+        var lookup = await _userLookup.FindCurrentAsync(cancellationToken).ConfigureAwait(false);
+        return lookup.IsFailure
+            ? Result<string>.Failure(lookup.Error)
+            : Result<string>.Success(await _signInManager.MakePasskeyRequestOptionsAsync(lookup.Value).ConfigureAwait(false));
+    }
+
+    public async Task<Result> ConfirmIdentityAsync(PasswordConfirmationRequest request, string action, CancellationToken cancellationToken)
     {
         var lookup = await _userLookup.FindCurrentAsync(cancellationToken).ConfigureAwait(false);
 
         return lookup.IsFailure
             ? Result.Failure(lookup.Error)
-            : await ConfirmPasswordAsync(lookup.Value, password, action, cancellationToken).ConfigureAwait(false);
+            : await ConfirmIdentityAsync(lookup.Value, request, action, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<AccountDeletionDto>> RequestDeletionAsync(
@@ -175,7 +191,7 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
 
         var user = lookup.Value;
 
-        var confirmed = await ConfirmPasswordAsync(user, request.Password, IdentityAuditActions.DeletionRequested, cancellationToken).ConfigureAwait(false);
+        var confirmed = await ConfirmIdentityAsync(user, request, IdentityAuditActions.DeletionRequested, cancellationToken).ConfigureAwait(false);
         if (confirmed.IsFailure)
         {
             return Result<AccountDeletionDto>.Failure(confirmed.Error);
@@ -220,7 +236,7 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
                 new Notice
                 {
                     Type = IdentityNotificationTypes.DeletionRequested,
-                    Audience = NoticeAudience.Holders(IdentityNotificationRoles.UserReviewers),
+                    Audience = NoticeAudience.Holders(IdentityNotificationRoles.DeletionReviewers),
                     Parameters = new Dictionary<string, string?>
                     {
                         ["user"] = user.DisplayName,
@@ -276,27 +292,57 @@ internal sealed class IdentityAccountPrivacyService : IAccountPrivacyService
         return Result.Success();
     }
 
-    private async Task<Result> ConfirmPasswordAsync(
+    private async Task<Result> ConfirmIdentityAsync(
         ApplicationUser user,
-        string password,
+        PasswordConfirmationRequest request,
         string action,
         CancellationToken cancellationToken)
     {
-        // Counts towards lockout like a sign-in, so it cannot be used to guess the password.
-        var checkedPassword = await _signInManager
-            .CheckPasswordSignInAsync(user, password ?? string.Empty, lockoutOnFailure: true)
-            .ConfigureAwait(false);
-
-        if (checkedPassword.Succeeded)
+        Error error;
+        if (string.IsNullOrEmpty(request.Password) && request.PasskeyCredential is { Length: > 0 } credential)
         {
-            return Result.Success();
+            if (!(await _security.ReadAsync(cancellationToken).ConfigureAwait(false)).PasskeysEnabled)
+            {
+                return Result.Failure(UserErrors.PasskeysDisabled);
+            }
+
+            PasskeyAssertionResult<ApplicationUser>? assertion = null;
+            try
+            {
+                assertion = await _signInManager.PerformPasskeyAssertionAsync(credential).ConfigureAwait(false);
+            }
+            catch (InvalidOperationException)
+            {
+                // Identity throws when the assertion has no pending challenge, including a replay.
+            }
+
+            if (assertion is { Succeeded: true } && assertion.User.Id == user.Id
+                && (await _userManager.AddOrUpdatePasskeyAsync(user, assertion.Passkey).ConfigureAwait(false)).Succeeded)
+            {
+                return Result.Success();
+            }
+
+            error = UserErrors.PasskeySignInFailed;
+        }
+        else
+        {
+            // Counts towards lockout like a sign-in.
+            var checkedPassword = await _signInManager
+                .CheckPasswordSignInAsync(user, request.Password ?? string.Empty, lockoutOnFailure: true)
+                .ConfigureAwait(false);
+            if (checkedPassword.Succeeded)
+            {
+                return Result.Success();
+            }
+
+            error = UserErrors.PasswordIncorrect;
         }
 
         await _audit.RecordAsync(
-                AuditEvent.Failed(action, details: new Dictionary<string, string?> { ["reason"] = UserErrors.PasswordIncorrect.Code }),
+                AuditEvent.Failed(action, details: new Dictionary<string, string?> { ["reason"] = error.Code }),
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return Result.Failure(UserErrors.PasswordIncorrect);
+        return Result.Failure(error);
     }
 }

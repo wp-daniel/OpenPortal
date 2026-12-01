@@ -28,11 +28,19 @@ type Confirming = { readonly action: UserBulkAction; readonly group?: PickedPrin
 export function UserBulkBar({
   selected,
   canManageGroups,
+  canApprove,
+  canSignOut,
+  canExport,
+  canDelete,
   onClear,
   onDone,
 }: {
   selected: readonly string[]
   canManageGroups: boolean
+  canApprove: boolean
+  canSignOut: boolean
+  canExport: boolean
+  canDelete: boolean
   onClear: () => void
   onDone: (results: UserBulkResult[]) => Promise<void>
 }) {
@@ -64,10 +72,10 @@ export function UserBulkBar({
     <div className="bg-muted/50 mb-4 grid gap-3 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="mr-2 text-sm font-medium">{t('users.bulk.selected', { count: selected.length })}</span>
-        <Button size="sm" variant="outline" onClick={() => setConfirming({ action: 'approve' })}>
+        {canApprove && <Button size="sm" variant="outline" onClick={() => setConfirming({ action: 'approve' })}>
           <UserCheck />
           {t('users.approve')}
-        </Button>
+        </Button>}
         {canManageGroups && (
           <>
             <Button size="sm" variant="outline" onClick={() => setGroupFor('add_to_group')}>
@@ -80,20 +88,20 @@ export function UserBulkBar({
             </Button>
           </>
         )}
-        <Button size="sm" variant="outline" onClick={() => setConfirming({ action: 'sign_out' })}>
+        {canSignOut && <Button size="sm" variant="outline" onClick={() => setConfirming({ action: 'sign_out' })}>
           <LogOut />
           {t('users.bulk.signOut')}
-        </Button>
-        <Button size="sm" variant="outline" asChild>
+        </Button>}
+        {canExport && <Button size="sm" variant="outline" asChild>
           <a href={userAdminApi.exportUrl({ ids: selected })} download>
             <Download />
             {t('users.export')}
           </a>
-        </Button>
-        <Button size="sm" variant="destructive" onClick={() => setConfirming({ action: 'delete' })}>
+        </Button>}
+        {canDelete && <Button size="sm" variant="destructive" onClick={() => setConfirming({ action: 'delete' })}>
           <Trash2 />
           {t('common.delete')}
-        </Button>
+        </Button>}
         <Button size="sm" variant="ghost" className="ml-auto" onClick={onClear}>
           <X />
           {t('users.bulk.clear')}

@@ -52,7 +52,7 @@ public sealed class UserDeletionTests(OpenPortalFactory factory) : IClassFixture
     }
 
     [Fact]
-    public async Task A_delegated_users_page_deletes_ordinary_accounts_but_not_administrators()
+    public async Task Delegated_deletion_applies_only_to_ordinary_accounts()
     {
         using var admin = await AdminAsync();
         var member = await factory.CreateUserAsync($"hr-{Guid.NewGuid():N}@example.com", Password);
@@ -60,7 +60,7 @@ public sealed class UserDeletionTests(OpenPortalFactory factory) : IClassFixture
         var plain = await factory.CreateUserAsync($"plain-{Guid.NewGuid():N}@example.com", Password);
 
         var groupId = await CreateGroupAsync(admin, member.Id);
-        using (var grant = await admin.PutAsync($"/api/admin/page-permissions/{PortalPages.Users}/groups/{groupId}", new { }))
+        using (var grant = await admin.PutAsync($"/api/admin/page-permissions/{PortalPages.UsersDelete}/groups/{groupId}", new { }))
         {
             grant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }

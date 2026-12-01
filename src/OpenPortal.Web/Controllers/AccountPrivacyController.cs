@@ -48,9 +48,19 @@ public sealed class AccountPrivacyController : ControllerBase
         _audit = audit;
     }
 
+    [HttpPost("privacy/passkey-options")]
+    [EnableRateLimiting(RateLimitPolicies.SignIn)]
+    public async Task<IActionResult> PasskeyOptionsAsync(CancellationToken cancellationToken)
+    {
+        var options = await _privacy.PasskeyOptionsAsync(cancellationToken).ConfigureAwait(false);
+        return options.IsSuccess
+            ? Content(options.Value, "application/json")
+            : ProblemResults.FromResult(HttpContext, options);
+    }
+
     /// <summary>
     /// A ZIP with everything the portal holds about the caller (<c>data.json</c>, the profile picture, a README).
-    /// The password is asked again; a few downloads per hour at most.
+    /// Confirms the caller again with a password or passkey. A few downloads per hour at most.
     /// </summary>
     [HttpPost("data-export")]
     [EnableRateLimiting(RateLimitPolicies.Export)]
@@ -65,7 +75,7 @@ public sealed class AccountPrivacyController : ControllerBase
             return Unauthorized();
         }
 
-        var confirmed = await _privacy.ConfirmPasswordAsync(request.Password, IdentityAuditActions.DataExported, cancellationToken).ConfigureAwait(false);
+        var confirmed = await _privacy.ConfirmIdentityAsync(request, IdentityAuditActions.DataExported, cancellationToken).ConfigureAwait(false);
         if (confirmed.IsFailure)
         {
             return ProblemResults.FromResult(HttpContext, confirmed);

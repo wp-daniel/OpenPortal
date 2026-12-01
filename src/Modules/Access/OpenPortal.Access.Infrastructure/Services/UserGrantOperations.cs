@@ -120,6 +120,34 @@ internal sealed class UserGrantOperations
             : null);
     }
 
+    /// <summary>Extends the original personal grant in the approval transaction and returns its current roles.</summary>
+    public async Task<Result<IReadOnlyList<string>>> RenewExpiryAsync(
+        Guid applicationId,
+        Guid userId,
+        DateTimeOffset requestedAtUtc,
+        DateTimeOffset originalEnd,
+        DateTimeOffset newEnd,
+        CancellationToken cancellationToken)
+    {
+        var target = _db.UserGrants.Where(grant => grant.ApplicationId == applicationId && grant.UserId == userId
+            && grant.GrantedAtUtc <= requestedAtUtc && grant.ExpiresAtUtc == originalEnd);
+        var updated = await target.ExecuteUpdateAsync(
+                setters => setters.SetProperty(grant => grant.ExpiresAtUtc, newEnd)
+                    .SetProperty(grant => grant.ExpiryReminderSentAtUtc, (DateTimeOffset?)null),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (updated == 0)
+        {
+            return Result<IReadOnlyList<string>>.Failure(AccessErrors.RenewalUnavailable);
+        }
+
+        var roles = await _db.UserGrants.AsNoTracking()
+            .Where(grant => grant.ApplicationId == applicationId && grant.UserId == userId)
+            .Select(grant => grant.Roles)
+            .SingleAsync(cancellationToken).ConfigureAwait(false);
+        return Result<IReadOnlyList<string>>.Success(roles);
+    }
+
     public async Task RecordGrantAsync(
         PortalApplication application, Guid userId, StagedGrant change, bool notifyUser, CancellationToken cancellationToken)
     {

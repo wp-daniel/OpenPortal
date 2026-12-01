@@ -35,6 +35,8 @@ public sealed class ApplicationUserGrant
     /// <summary>When the grant ends by itself (temporary access); null: until it is removed.</summary>
     public DateTimeOffset? ExpiresAtUtc { get; private set; }
 
+    public DateTimeOffset? ExpiryReminderSentAtUtc { get; private set; }
+
     public bool IsActiveAt(DateTimeOffset now) => ExpiresAtUtc is null || ExpiresAtUtc > now;
 
     /// <summary>Sets or clears the end of the grant. Returns true when it changed.</summary>
@@ -46,6 +48,7 @@ public sealed class ApplicationUserGrant
         }
 
         ExpiresAtUtc = expiresAtUtc;
+        ExpiryReminderSentAtUtc = null;
         return true;
     }
 

@@ -31,11 +31,19 @@ internal sealed class AccessAdminAuthorization : IAccessAdminAuthorization
 
     public bool IsAdministrator => _permissions.IsAdministrator;
 
-    public async Task<IReadOnlyCollection<Guid>> GetRequestReviewersAsync(
-        IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken)
+    public Task<IReadOnlyCollection<Guid>> GetRequestReviewersAsync(
+        IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken) =>
+        GetReviewersAsync(PortalPages.AccessRequests, groupMembers, cancellationToken);
+
+    public Task<IReadOnlyCollection<Guid>> GetAccessReviewersAsync(
+        IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken) =>
+        GetReviewersAsync(PortalPages.AccessReviews, groupMembers, cancellationToken);
+
+    private async Task<IReadOnlyCollection<Guid>> GetReviewersAsync(
+        string page, IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken)
     {
         var administrators = await _users.ListAdministratorIdsAsync(cancellationToken).ConfigureAwait(false);
-        var holders = await _pages.GetHoldersAsync([PortalPages.AccessRequests], cancellationToken).ConfigureAwait(false);
+        var holders = await _pages.GetHoldersAsync([page], cancellationToken).ConfigureAwait(false);
         return administrators.Concat(holders.Where(groupMembers.Contains)).ToHashSet();
     }
 
@@ -43,12 +51,13 @@ internal sealed class AccessAdminAuthorization : IAccessAdminAuthorization
     {
         string[] pages = operation switch
         {
-            AccessOperation.ListApplications => [PortalPages.Applications, PortalPages.Groups, PortalPages.Users],
+            AccessOperation.ListApplications => [PortalPages.Applications, PortalPages.Groups, PortalPages.Users, PortalPages.AccessReviews],
             AccessOperation.ManageApplications => [PortalPages.Applications],
-            AccessOperation.ListGroups => [PortalPages.Groups, PortalPages.Access],
+            AccessOperation.ListGroups => [PortalPages.Groups, PortalPages.Access, PortalPages.AccessReviews],
             AccessOperation.ManageGroups => [PortalPages.Groups],
             AccessOperation.ViewTree => [PortalPages.Access],
-            AccessOperation.ViewUserAccess or AccessOperation.ManageUserGrants => [PortalPages.Access, PortalPages.Users],
+            AccessOperation.ViewUserAccess => [PortalPages.Access, PortalPages.Users],
+            AccessOperation.ManageUserGrants => [PortalPages.Access, PortalPages.UsersAccess],
             AccessOperation.ManageGroupGrants => [PortalPages.Access, PortalPages.Groups],
 
             AccessOperation.ReviewAccessRequests => [PortalPages.AccessRequests],
@@ -103,8 +112,14 @@ internal sealed class UserAdministrationAuthorization : IUserAdministrationAutho
         string[] pages = operation switch
         {
             UserAdministrationOperation.ListUsers => [PortalPages.Users, PortalPages.Groups, PortalPages.Access],
-            UserAdministrationOperation.ManageUsers or UserAdministrationOperation.ProvisionUsers => [PortalPages.Users],
-            UserAdministrationOperation.ExchangeUsers => [PortalPages.Users],
+            UserAdministrationOperation.ReadUserDetails => [PortalPages.Users],
+            UserAdministrationOperation.ManageUsers or UserAdministrationOperation.ProvisionUsers => [PortalPages.UsersManage],
+            UserAdministrationOperation.InviteUsers => [PortalPages.UsersInvite],
+            UserAdministrationOperation.ManageSessions => [PortalPages.UsersSessions],
+            UserAdministrationOperation.ManageCredentials => [PortalPages.UsersCredentials],
+            UserAdministrationOperation.ResetMfa => [PortalPages.UsersMfa],
+            UserAdministrationOperation.ExportUsers => [PortalPages.UsersExport],
+            UserAdministrationOperation.DeleteUsers => [PortalPages.UsersDelete],
             UserAdministrationOperation.ViewStatistics => [PortalPages.Statistics],
             UserAdministrationOperation.ManageLegalDocuments => [PortalPages.Legal],
             _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, null),
@@ -189,7 +204,7 @@ internal sealed class PortalUserPageSource : IUserPageSource
 
         return roles.Contains(Roles.Administrator, StringComparer.Ordinal)
             ? PortalPages.All.Select(page => page.Key).ToList()
-            : await _evaluator.GetPagesAsync(userId, cancellationToken).ConfigureAwait(false);
+            : PortalPages.IncludeUserRead(await _evaluator.GetPagesAsync(userId, cancellationToken).ConfigureAwait(false));
     }
 }
 

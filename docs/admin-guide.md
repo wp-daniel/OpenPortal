@@ -55,7 +55,9 @@ An application is anything that signs in through the portal (OpenID Connect).
    - *Access* enables requests and configures how the application uses organizations. A portal administrator can
      assign an approver group. Delegated reviewers then need both effective membership in that group and the
      **Access requests** page. Applications without a group use portal-wide reviewers. An approval can include an
-     end date. The requester sees it under Account → Access requests.
+     end date. The requester sees it on Home and under Account → Access requests. People with a temporary
+     personal grant can request a renewal from Home before it expires. Reviewers choose a later date and
+     the grant keeps its current roles.
    - *Ask users for consent*: for third-party applications; users see what is shared and can withdraw it later.
    - *Allow the device flow*: for command-line tools and TVs.
    - *API*: what the application's backend may do on its own (read users, manage access, create users).
@@ -65,18 +67,21 @@ An application is anything that signs in through the portal (OpenID Connect).
 5. **Withdrawing access** revokes the application's tokens at once; the user cannot sign in again, and the
    application loses them at the next token refresh (minutes).
 
-**Access reviews** (Identity & access → Access reviews) take a snapshot of who can open an application; reviewers
+**Access reviews** (Identity & access → Access reviews) take a snapshot of who can open an application. Reviewers
 mark each person or group *keep* or *revoke*. Completion saves the decisions and applies revocations together.
-Run one periodically for sensitive applications. The access panel in **Users** shows each user's effective
-access, including nested group paths and expiration dates. Users can see their own access under Account → Access requests.
+Under **Schedules**, choose an application, a responsible group, a recurrence interval and a deadline.
+The sweep skips a cycle if the application has an open review. The portal sends one reminder starting
+two days before the deadline and marks overdue reviews in the list. Temporary direct grants generate one
+reminder starting seven days before expiry. The access panel in **Users** shows effective access, group paths and expiry dates.
 
 ## 4. Delegating administration
 
 Every administration page except the page permissions, the portal settings and the system page can be handed to a
-group: Identity & access → Page permissions, choose the group, tick the pages. Members of that group use those
-pages fully, without being administrators. Typical groups: *helpdesk* (users, invitations), *access managers*
-(groups, access, access requests, access reviews), *auditors* (audit log, statistics), *communication*
-(announcements), *legal* (privacy and terms).
+group in Identity & access → Page permissions. **Users** provides directory and effective access reads.
+Choose each additional user permission the group needs for account changes, invitations and approvals,
+sessions, credentials, MFA resets, export, deletion or direct grants. Each action permission also opens
+the user directory. An upgrade gives existing **Users** groups the new action grants to preserve their access.
+For example, helpdesk can receive invitations and sessions, while auditors can receive audit and statistics.
 
 Only an administrator can grant the administrator flag or change an administrator's account, whatever pages
 someone holds.
@@ -137,13 +142,14 @@ Security → System (administrators only) shows the instance that answered:
 | Section | What to look at |
 | --- | --- |
 | This instance | version, environment, database, uptime; which optional parts are on (email, Redis, telemetry, sign-in providers) |
-| Checks | every database and dependency; *Degraded* usually means pending migrations or failed deliveries |
-| Background jobs | last run, duration and outcome of each sweep; **Run now** runs one immediately (audited) |
+| Checks | database and dependency health, including failed or late background jobs |
+| Background jobs | last run, duration and outcome of each sweep. **Run now** triggers an audited run |
+| Job history | up to 50 recent runs across instances, kept for 30 days |
 | Delivery queue | emails, webhooks and logout messages waiting or failed; manage them in Portal settings → Email |
 | Token signing keys | which key signs and until when; a successor appears two months before the end: restart the portal within the following week |
 
-When a job fails, its error is shown next to it; the same error is in the server logs. Running it again from the
-page is safe: every job is idempotent.
+The page updates every 30 seconds and highlights failed jobs and jobs that have missed two scheduling intervals.
+The server logs contain the full exception. Use **Run now** to retry after diagnosing a failure.
 
 ## 10. Checklist
 

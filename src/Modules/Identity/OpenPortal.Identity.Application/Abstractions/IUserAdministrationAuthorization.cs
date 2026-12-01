@@ -8,8 +8,20 @@ public enum UserAdministrationOperation
     /// <summary>Search the user list (also needed by screens that pick users, such as groups and access).</summary>
     ListUsers,
 
-    /// <summary>Read, create and edit accounts, reset passwords and change pictures.</summary>
+    ReadUserDetails,
+
+    /// <summary>Create or edit accounts and change pictures.</summary>
     ManageUsers,
+
+    InviteUsers,
+
+    ManageSessions,
+
+    ManageCredentials,
+
+    ResetMfa,
+
+    DeleteUsers,
 
     /// <summary>
     /// Create ordinary (never administrator) accounts and nothing more, as an application's backend does when it
@@ -23,8 +35,7 @@ public enum UserAdministrationOperation
     /// <summary>Write and publish the privacy notice and the terms of use.</summary>
     ManageLegalDocuments,
 
-    /// <summary>Export the user list, or import accounts and invitations from a file.</summary>
-    ExchangeUsers,
+    ExportUsers,
 }
 
 /// <summary>

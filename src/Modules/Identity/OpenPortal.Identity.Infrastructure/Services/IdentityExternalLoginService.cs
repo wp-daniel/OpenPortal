@@ -388,7 +388,7 @@ internal sealed class IdentityExternalLoginService : IExternalLoginService
 
     public async Task<Result<IReadOnlyList<ExternalLoginDto>>> ListForUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageCredentials, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<IReadOnlyList<ExternalLoginDto>>.Failure(guard.Error);
@@ -405,7 +405,7 @@ internal sealed class IdentityExternalLoginService : IExternalLoginService
 
     public async Task<Result> RemoveForUserAsync(Guid userId, string provider, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageCredentials, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;

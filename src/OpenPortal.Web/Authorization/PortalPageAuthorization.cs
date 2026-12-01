@@ -93,7 +93,7 @@ internal sealed class CurrentPagePermissions
             return false;
         }
 
-        _pages ??= await _evaluator.GetPagesAsync(userId, cancellationToken).ConfigureAwait(false);
+        _pages ??= PortalPages.IncludeUserRead(await _evaluator.GetPagesAsync(userId, cancellationToken).ConfigureAwait(false));
 
         return pages.Any(page => _pages.Contains(page, StringComparer.Ordinal));
     }

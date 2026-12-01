@@ -85,6 +85,9 @@ public interface IAccessAdministrationService
 
     Task<Result<UserAccessDto>> GetMyAccessAsync(CancellationToken cancellationToken);
 
+    /// <summary>The caller's application catalog, with effective access and the latest request for each app.</summary>
+    Task<Result<IReadOnlyList<ApplicationCatalogItemDto>>> GetMyCatalogAsync(CancellationToken cancellationToken);
+
     /// <summary>
     /// Grants the application to the user. With <paramref name="roles"/>, the grant carries exactly those roles
     /// (granting again changes only the roles); without, an existing grant keeps its roles.
@@ -458,6 +461,8 @@ public interface IAccessAdminAuthorization
     /// <summary>Portal administrators plus eligible group members who hold the access requests page.</summary>
     Task<IReadOnlyCollection<Guid>> GetRequestReviewersAsync(IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken);
 
+    Task<IReadOnlyCollection<Guid>> GetAccessReviewersAsync(IReadOnlySet<Guid> groupMembers, CancellationToken cancellationToken);
+
     Task<Result> EnsureCanAsync(AccessOperation operation, CancellationToken cancellationToken);
 }
 
@@ -471,6 +476,9 @@ public interface IUserDirectory
 
     /// <summary>The account with this exact address, or null.</summary>
     Task<DirectoryUser?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+    /// <summary>Account ids whose display name or email matches the search text.</summary>
+    Task<IReadOnlyList<Guid>> SearchIdsAsync(string search, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -510,4 +518,10 @@ public interface IAccessReviewService
     Task<Result<AccessReviewDto>> CompleteAsync(Guid reviewId, CancellationToken cancellationToken);
 
     Task<Result<AccessReviewDto>> CancelAsync(Guid reviewId, CancellationToken cancellationToken);
+
+    Task<Result<IReadOnlyList<AccessReviewScheduleDto>>> ListSchedulesAsync(CancellationToken cancellationToken);
+
+    Task<Result<AccessReviewScheduleDto>> SaveScheduleAsync(Guid applicationId, SaveAccessReviewScheduleRequest request, CancellationToken cancellationToken);
+
+    Task<Result> DeleteScheduleAsync(Guid applicationId, CancellationToken cancellationToken);
 }

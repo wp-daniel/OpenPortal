@@ -23,7 +23,7 @@ public sealed class AdminGroupsController : ControllerBase
         _groups = groups;
     }
 
-    [RequirePortalPage(PortalPages.Groups, PortalPages.Access)]
+    [RequirePortalPage(PortalPages.Groups, PortalPages.Access, PortalPages.AccessReviews)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<GroupSummaryDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]

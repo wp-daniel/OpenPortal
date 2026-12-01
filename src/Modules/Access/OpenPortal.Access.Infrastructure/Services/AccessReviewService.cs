@@ -16,7 +16,7 @@ using OpenPortal.SharedKernel.Time;
 namespace OpenPortal.Access.Infrastructure.Services;
 
 /// <inheritdoc />
-internal sealed class AccessReviewService : IAccessReviewService
+internal sealed partial class AccessReviewService : IAccessReviewService
 {
     private readonly AccessDbContext _db;
     private readonly IAccessAdminAuthorization _authorization;
@@ -105,6 +105,21 @@ internal sealed class AccessReviewService : IAccessReviewService
             return Result<AccessReviewDto>.Failure(AccessErrors.ApplicationNotFound);
         }
 
+        var started = await BuildReviewAsync(application, request, _caller.UserId, cancellationToken).ConfigureAwait(false);
+        if (started.IsFailure)
+        {
+            return Result<AccessReviewDto>.Failure(started.Error);
+        }
+
+        _db.AccessReviews.Add(started.Value);
+        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await RecordStartedAsync(application, started.Value, actor: null, ownerGroupId: null, cancellationToken).ConfigureAwait(false);
+        return Result<AccessReviewDto>.Success(await ToDtoAsync(started.Value, cancellationToken).ConfigureAwait(false));
+    }
+
+    private async Task<Result<AccessReview>> BuildReviewAsync(
+        PortalApplication application, StartAccessReviewRequest request, Guid? createdById, CancellationToken cancellationToken)
+    {
         // The snapshot: every grant there is now, users by address and groups by name.
         var userGrants = await _db.UserGrants.AsNoTracking().Where(grant => grant.ApplicationId == application.Id)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
@@ -123,32 +138,28 @@ internal sealed class AccessReviewService : IAccessReviewService
             .Concat(groupGrants.Select(grant => new AccessReviewItemSeed(AccessReviewSubjectType.Group, grant.GroupId, grant.Name, grant.Roles)))
             .ToList();
 
-        var started = AccessReview.Start(
+        return AccessReview.Start(
             Guid.NewGuid(),
             application.Id,
             string.IsNullOrWhiteSpace(request.Name)
-                ? $"{application.DisplayName} {_clock.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
+                ? $"{application.DisplayName[..Math.Min(application.DisplayName.Length, AccessReview.NameMaxLength - 11)]} {_clock.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
                 : request.Name,
             request.DueAtUtc,
             request.RevokeUndecided,
-            _caller.UserId,
+            createdById,
             seeds,
             _clock.UtcNow);
 
-        if (started.IsFailure)
-        {
-            return Result<AccessReviewDto>.Failure(started.Error);
-        }
+    }
 
-        var review = started.Value;
-        _db.AccessReviews.Add(review);
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
+    private async Task RecordStartedAsync(
+        PortalApplication application, AccessReview review, AuditSubject? actor, Guid? ownerGroupId, CancellationToken cancellationToken)
+    {
         await _audit.RecordAsync(
                 AuditEvent.Succeeded(
                     AccessAuditActions.ReviewStarted,
                     application.ToAuditSubject(),
-                    AccessAudit.Details(("review", review.Name), ("entries", review.Items.Count.ToString(CultureInfo.InvariantCulture)))),
+                    AccessAudit.Details(("review", review.Name), ("entries", review.Items.Count.ToString(CultureInfo.InvariantCulture)))) with { Actor = actor },
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -156,7 +167,7 @@ internal sealed class AccessReviewService : IAccessReviewService
                 new Notice
                 {
                     Type = AccessNotificationTypes.ReviewStarted,
-                    Audience = NoticeAudience.Holders(AccessNotificationRoles.AccessReviewers),
+                    Audience = await ReviewAudienceAsync(ownerGroupId, cancellationToken).ConfigureAwait(false),
                     Parameters = new Dictionary<string, string?>
                     {
                         ["review"] = review.Name,
@@ -167,8 +178,6 @@ internal sealed class AccessReviewService : IAccessReviewService
                 },
                 cancellationToken)
             .ConfigureAwait(false);
-
-        return Result<AccessReviewDto>.Success(await ToDtoAsync(review, cancellationToken).ConfigureAwait(false));
     }
 
     public async Task<Result<AccessReviewDto>> DecideAsync(
@@ -385,7 +394,7 @@ internal sealed class AccessReviewService : IAccessReviewService
                 .ToList());
     }
 
-    private static AccessReviewSummaryDto ToSummary(AccessReview review, string applicationName) => new(
+    private AccessReviewSummaryDto ToSummary(AccessReview review, string applicationName) => new(
         review.Id,
         review.Name,
         review.ApplicationId,
@@ -397,5 +406,6 @@ internal sealed class AccessReviewService : IAccessReviewService
         review.RevokeUndecided,
         review.CreatedAtUtc,
         review.DueAtUtc,
-        review.ClosedAtUtc);
+        review.ClosedAtUtc,
+        review.Status == AccessReviewStatus.Open && review.DueAtUtc is { } due && due < _clock.UtcNow);
 }

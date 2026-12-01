@@ -171,7 +171,7 @@ internal sealed class IdentityPersonalAccessTokenService : IPersonalAccessTokenS
 
     public async Task<Result<IReadOnlyList<PersonalAccessTokenDto>>> ListForUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageSessions, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<IReadOnlyList<PersonalAccessTokenDto>>.Failure(guard.Error);
@@ -182,7 +182,7 @@ internal sealed class IdentityPersonalAccessTokenService : IPersonalAccessTokenS
 
     public async Task<Result> RevokeForUserAsync(Guid userId, Guid tokenId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageSessions, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;

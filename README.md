@@ -86,12 +86,13 @@ OpenIddict, on SQLite by default, organised as a modular monolith whose boundari
   in again)
 - Per-application access for users and for groups; withdrawing access revokes tokens and is re-checked on every refresh
 - Applications announce themselves and wait for approval; a NuGet package (`OpenPortal.Client`) does the wiring
-- A Home page with cards that open each user’s authorized applications in a new tab
+- A searchable Home catalog with cards to open applications, resolve access requirements, request access, and see pending requests and expiry dates
 - Application roles: each application declares the roles it checks, administrators assign them on grants (to
   users or groups), and they reach the application as `role` claims (`User.IsInRole("sales")` just works); an
   application may also receive the user's groups as `groups` claims, if its setting allows
-- Access requests: an application can let users who cannot open it ask for it (from their dashboard or the
-  access-denied page); reviewers approve with roles or decline with a note, and both sides are notified
+- Access requests: users can ask for an application from Home or the access-denied page when the application
+  enables requests. Users with temporary personal access can also request a renewal from Home. Reviewers
+  can choose roles for a new grant, extend the date of the current personal grant, or decline with a note
 - Organizations (multi-tenancy for the applications): users belong to organizations with a role; an application
   that works per organization gets `org_id`, `org_slug`, `org_name` and `org_role` in its tokens, members of several
   choose one at sign-in, and leaving an organization ends the session at the next refresh
@@ -201,7 +202,7 @@ the portal decides who may:
    and `auth_time`; set `OpenPortal:RequestPhone` / `RequestAddress` for `phone_number` and `address`, and
    `OpenPortal:MaxAgeMinutes` to make users who signed in to the portal longer ago prove who they are again.
 8. Optionally let users ask for the application (**Access** tab, *users can request access*): it appears on their
-   dashboard and on the access-denied page, and requests wait under **Access requests**.
+   Home catalog and on the access-denied page, and requests wait under **Access requests**.
 
 A user without access is stopped at the portal. Withdrawing access revokes the application's tokens, and the
 token endpoint re-checks access on every refresh, so the user cannot sign in again and the tokens stop working

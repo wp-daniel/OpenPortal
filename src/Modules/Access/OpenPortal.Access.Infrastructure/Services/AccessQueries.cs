@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain.Applications;
+using OpenPortal.Access.Domain.Requests;
 using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Time;
 
@@ -177,6 +178,27 @@ internal sealed class AccessQueries
 /// <summary>Entity-to-contract mapping shared by the Access services.</summary>
 internal static class AccessMapping
 {
+    public static MyAccessRequestDto ToMine(this AccessRequest request, string applicationName) => new(
+        request.Id,
+        request.ApplicationId,
+        applicationName,
+        request.Reason,
+        request.Status.ToContract(),
+        request.CreatedAtUtc,
+        request.DecidedAtUtc,
+        request.DecisionNote,
+        request.GrantedUntilUtc,
+        request.RenewalOfExpiresAtUtc);
+
+    public static string ToContract(this AccessRequestStatus status) => status switch
+    {
+        AccessRequestStatus.Pending => AccessRequestStatuses.Pending,
+        AccessRequestStatus.Approved => AccessRequestStatuses.Approved,
+        AccessRequestStatus.Rejected => AccessRequestStatuses.Rejected,
+        AccessRequestStatus.Cancelled => AccessRequestStatuses.Cancelled,
+        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
+    };
+
     public static string ToContract(this ApplicationStatus status) => status switch
     {
         ApplicationStatus.Pending => "pending",

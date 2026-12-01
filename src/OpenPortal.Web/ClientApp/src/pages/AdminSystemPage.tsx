@@ -1,9 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Activity, CheckCircle2, Clock, Cpu, KeyRound, Loader2, Play, RefreshCw, XCircle } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api } from '@/api/client'
 import { PageHeader } from '@/components/PageHeader'
 import { Section } from '@/components/Section'
 import { ErrorPanel, LoadingState } from '@/components/StatePanels'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -29,6 +31,7 @@ interface SystemJob {
   readonly lastError: string | null
   readonly runs: number
   readonly failures: number
+  readonly isOverdue: boolean
 }
 
 interface SystemStatus {
@@ -41,6 +44,15 @@ interface SystemStatus {
   readonly healthStatus: SystemCheck['status']
   readonly checks: readonly SystemCheck[]
   readonly jobs: readonly SystemJob[]
+  readonly recentJobRuns: ReadonlyArray<{
+    readonly name: string
+    readonly instance: string
+    readonly startedAtUtc: string
+    readonly durationMs: number
+    readonly succeeded: boolean
+    readonly result: number | null
+    readonly error: string | null
+  }>
   readonly outbox: { readonly pending: number; readonly failed: number; readonly deliveredLastDay: number; readonly oldestPendingAtUtc: string | null }
   readonly features: { readonly email: boolean; readonly redis: boolean; readonly externalProviders: number; readonly telemetry: boolean }
   readonly signingKeys: readonly { readonly thumbprint: string; readonly notBeforeUtc: string; readonly notAfterUtc: string; readonly inUse: boolean }[]
@@ -62,7 +74,13 @@ function StatusBadge({ status }: { status: SystemCheck['status'] }) {
  */
 export function AdminSystemPage() {
   const { t } = useI18n()
-  const status = useQuery({ queryKey: SYSTEM_KEY, queryFn: ({ signal }) => api.get<SystemStatus>('/api/admin/system', signal) })
+  const status = useQuery({
+    queryKey: SYSTEM_KEY,
+    queryFn: ({ signal }) => api.get<SystemStatus>('/api/admin/system', signal),
+    refetchInterval: 30_000,
+  })
+
+  const attention = status.data?.jobs.filter((job) => job.isOverdue || job.lastSucceeded === false) ?? []
 
   const run = useMutation({
     mutationFn: (name: string) =>
@@ -98,6 +116,25 @@ export function AdminSystemPage() {
 
       {status.data && (
         <>
+          {(attention.length > 0 || status.data.outbox.failed > 0) && (
+            <Alert variant="destructive">
+              <XCircle />
+              <AlertTitle>{t('system.alert.title')}</AlertTitle>
+              <AlertDescription>
+                {attention.map((job) => (
+                  <p key={job.name}>
+                    {t(job.isOverdue ? 'system.jobs.overdue' : 'system.jobs.failed', { name: t(`system.job.${job.name}`) })}
+                  </p>
+                ))}
+                {status.data.outbox.failed > 0 && (
+                  <p>
+                    {t('system.alert.delivery', { count: status.data.outbox.failed })}{' '}
+                    <Link to="/admin/settings?tab=email" className="font-medium underline">{t('settings.email.title')}</Link>
+                  </p>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           <Section
             title={
               <span className="flex items-center gap-2">
@@ -218,6 +255,35 @@ export function AdminSystemPage() {
               })}
             </p>
           </Section>
+
+          {!!status.data.recentJobRuns.length && (
+            <Section title={t('system.jobs.history')}>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t('system.jobs.name')}</TableHead>
+                    <TableHead>{t('system.machine')}</TableHead>
+                    <TableHead>{t('system.jobs.last')}</TableHead>
+                    <TableHead>{t('system.jobs.outcome')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {status.data.recentJobRuns.map((job, index) => (
+                    <TableRow key={job.name + job.startedAtUtc + index}>
+                      <TableCell>{t(`system.job.${job.name}`)}</TableCell>
+                      <TableCell>{job.instance}</TableCell>
+                      <TableCell>{formatDate(job.startedAtUtc, { dateStyle: 'medium', timeStyle: 'short' })} · {job.durationMs} ms</TableCell>
+                      <TableCell>
+                        <Badge variant={job.succeeded ? 'success' : 'destructive'}>
+                          {job.succeeded ? t('system.jobs.result', { count: job.result ?? 0 }) : job.error}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Section>
+          )}
 
           {status.data.signingKeys.length > 0 && (
             <Section

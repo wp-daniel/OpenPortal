@@ -108,7 +108,7 @@ public sealed class HardeningTests(OpenPortalFactory factory) : IClassFixture<Op
     }
 
     [Fact]
-    public async Task Health_endpoints_report_the_process_every_database_and_the_delivery_queue()
+    public async Task Health_endpoints_report_databases_deliveries_and_background_jobs()
     {
         using var http = factory.CreateClient();
 
@@ -124,7 +124,7 @@ public sealed class HardeningTests(OpenPortalFactory factory) : IClassFixture<Op
         var report = await ready.Content.ReadFromJsonAsync<JsonElement>();
         report.GetProperty("status").GetString().ShouldBe("Healthy");
         report.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("name").GetString())
-            .ShouldBe(["database-identity", "database-access", "database-audit", "database-notifications", "delivery-queue"], ignoreOrder: true);
+            .ShouldBe(["database-identity", "database-access", "database-audit", "database-notifications", "delivery-queue", "background-jobs"], ignoreOrder: true);
 
         using var unknown = await http.GetAsync("/health/unknown");
         unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound);

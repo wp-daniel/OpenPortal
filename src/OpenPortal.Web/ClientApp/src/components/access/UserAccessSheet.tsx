@@ -12,6 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
+import { useSession } from '@/hooks/useSession'
 import { useI18n } from '@/i18n/useI18n'
 import { describeError } from '@/lib/errors'
 import { useAccessRefresh } from '@/lib/access'
@@ -25,6 +26,8 @@ import { ApplicationStatusBadge } from './shared'
  */
 export function UserAccessSheet({ user, onClose }: { user: UserSummary | null; onClose: () => void }) {
   const { t } = useI18n()
+  const { canOpen } = useSession()
+  const canManage = canOpen('access') || canOpen('users.access')
   const refresh = useAccessRefresh()
 
   const access = useQuery({
@@ -64,13 +67,13 @@ export function UserAccessSheet({ user, onClose }: { user: UserSummary | null; o
 
         <ScrollArea className="min-h-0 flex-1">
           <div className="grid gap-6 px-4 pb-6">
-            <div className="grid gap-1">
+            {canManage && <div className="grid gap-1">
               <Label htmlFor="grant-until" className="text-xs">
                 {t('access.expiry.newGrantsUntil')}
               </Label>
               <Input id="grant-until" type="datetime-local" className="h-8 text-xs" value={until} onChange={(event) => setUntil(event.target.value)} />
               <p className="text-muted-foreground text-xs">{t('access.expiry.hint')}</p>
-            </div>
+            </div>}
             {(access.isError || applications.isError) && (
               <ErrorPanel
                 message={describeError(access.error ?? applications.error)}
@@ -104,7 +107,7 @@ export function UserAccessSheet({ user, onClose }: { user: UserSummary | null; o
 
                 <section className="grid gap-3">
                   <h3 className="text-sm font-medium">{t('access.user.applications')}</h3>
-                  <p className="text-muted-foreground text-xs">{t('access.user.applicationsHint')}</p>
+                  {canManage && <p className="text-muted-foreground text-xs">{t('access.user.applicationsHint')}</p>}
 
                   {applications.data.length === 0 && <p className="text-muted-foreground text-sm">{t('applications.empty.title')}</p>}
 
@@ -126,13 +129,13 @@ export function UserAccessSheet({ user, onClose }: { user: UserSummary | null; o
                               </div>
                             )}
                           </div>
-                          <Switch
+                          {canManage && <Switch
                             id={switchId}
                             aria-label={t('access.user.direct')}
                             checked={entry?.direct ?? false}
                             disabled={toggle.isPending}
                             onCheckedChange={(granted) => toggle.mutate({ applicationId: application.id, granted })}
-                          />
+                          />}
                         </li>
                       )
                     })}

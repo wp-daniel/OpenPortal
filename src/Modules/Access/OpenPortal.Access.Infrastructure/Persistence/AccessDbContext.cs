@@ -51,6 +51,8 @@ public sealed class AccessDbContext : DbContext
 
     public DbSet<Domain.Reviews.AccessReview> AccessReviews => Set<Domain.Reviews.AccessReview>();
 
+    public DbSet<Domain.Reviews.AccessReviewSchedule> AccessReviewSchedules => Set<Domain.Reviews.AccessReviewSchedule>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);

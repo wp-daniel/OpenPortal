@@ -1,5 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using OpenPortal.Identity.Domain.Users;
 
 namespace OpenPortal.Tests.Integration;
 
@@ -45,6 +48,45 @@ public sealed class PasskeyTests : IClassFixture<OpenPortalFactory>
         var methods = session.GetProperty("user").GetProperty("authenticationMethods").EnumerateArray().Select(value => value.GetString()).ToList();
         methods.ShouldContain("mfa");
         methods.ShouldContain("hwk");
+    }
+
+    [Fact]
+    public async Task A_passwordless_account_can_confirm_export_and_deletion_with_fresh_passkey_assertions()
+    {
+        var (admin, _) = await Scenario.AdminAsync(_factory);
+        using var administrator = admin;
+        await RequireAsync(admin, "none");
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("passkey-privacy"), Scenario.Password);
+        using var authenticator = new SoftwareAuthenticator();
+        using (var setup = await SignedInWithOriginAsync(user))
+        {
+            await RegisterAsync(setup, authenticator, "Privacy key");
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var identity = await users.FindByIdAsync(user.Id.ToString());
+            (await users.RemovePasswordAsync(identity!)).Succeeded.ShouldBeTrue();
+        }
+
+        using var browser = await BrowserAsync();
+        await PasskeySignInAsync(browser, authenticator);
+        using var exportOptions = await browser.PostAsync("/api/account/privacy/passkey-options");
+        exportOptions.StatusCode.ShouldBe(HttpStatusCode.OK, await exportOptions.Content.ReadAsStringAsync());
+        var proof = new { passkeyCredential = authenticator.Get(await exportOptions.Content.ReadAsStringAsync()) };
+        using var export = await browser.PostAsync("/api/account/data-export", proof);
+        export.StatusCode.ShouldBe(HttpStatusCode.OK, await export.Content.ReadAsStringAsync());
+        export.Content.Headers.ContentType!.MediaType.ShouldBe("application/zip");
+
+        using var replayed = await browser.PostAsync("/api/account/deletion", proof);
+        await Scenario.ExpectErrorAsync(replayed, HttpStatusCode.Unauthorized, "identity.passkey_sign_in_failed");
+        using var deletionOptions = await browser.PostAsync("/api/account/privacy/passkey-options");
+        deletionOptions.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var deletion = await browser.PostAsync("/api/account/deletion",
+            new { passkeyCredential = authenticator.Get(await deletionOptions.Content.ReadAsStringAsync()) });
+        (await Scenario.JsonAsync(deletion, HttpStatusCode.OK)).GetProperty("scheduledAtUtc").GetDateTimeOffset()
+            .ShouldBeGreaterThan(DateTimeOffset.UtcNow);
     }
 
     [Fact]

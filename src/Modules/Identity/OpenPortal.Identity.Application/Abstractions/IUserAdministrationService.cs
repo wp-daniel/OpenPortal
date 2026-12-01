@@ -81,7 +81,7 @@ public interface IUserAdministrationService
 
     /// <summary>
     /// Every account matching the filter, sorted by email, up to <paramref name="maxRows"/>, for a download. Needs
-    /// <see cref="UserAdministrationOperation.ExchangeUsers"/>; recorded in the audit log.
+    /// <see cref="UserAdministrationOperation.ExportUsers"/>; recorded in the audit log.
     /// </summary>
     Task<Result<IReadOnlyList<UserSummaryDto>>> ExportUsersAsync(UserListFilter filter, int maxRows, CancellationToken cancellationToken);
 

@@ -40,6 +40,43 @@ public sealed class LaunchpadController : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : ProblemResults.FromResult(HttpContext, result);
     }
 
+    /// <summary>The Home catalog, including availability, requests and renewals for the current user.</summary>
+    [HttpGet("catalog")]
+    [ProducesResponseType<IReadOnlyList<ApplicationCatalogItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<ApplicationCatalogItemDto>>> CatalogAsync(CancellationToken cancellationToken)
+    {
+        var result = await _grants.GetMyCatalogAsync(cancellationToken).ConfigureAwait(false);
+        if (result.IsFailure)
+        {
+            return ProblemResults.FromResult(HttpContext, result);
+        }
+
+        var supportSession = _currentUser.ImpersonatorId is not null;
+        var hasMultiFactor = _currentUser.AuthenticationMethods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal);
+        return Ok(result.Value.Select(item =>
+        {
+            if (item.BaseUrl is null)
+            {
+                return item;
+            }
+
+            if (supportSession)
+            {
+                return item with { BaseUrl = null, Outcome = "impersonation" };
+            }
+
+            if (item.OrganizationRequiresMultiFactor && !hasMultiFactor)
+            {
+                return item with { BaseUrl = null, Outcome = "mfa_required" };
+            }
+
+            var icon = FindIcon(item.ClientId);
+            return icon is null
+                ? item
+                : item with { IconUrl = Url.Action(nameof(IconAsync), new { clientId = item.ClientId, v = icon.LastWriteTimeUtc.Ticks }) };
+        }).ToArray());
+    }
+
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<LaunchpadItemDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]

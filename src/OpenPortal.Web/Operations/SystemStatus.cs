@@ -7,7 +7,6 @@ using OpenIddict.Server;
 using OpenPortal.Identity.Application.Abstractions;
 using OpenPortal.Notifications.Application.Abstractions;
 using OpenPortal.Notifications.Application.Contracts;
-using OpenPortal.SharedKernel.Jobs;
 using OpenPortal.Web.Email;
 using OpenPortal.Web.Persistence;
 using OpenPortal.Web.Scale;
@@ -25,6 +24,7 @@ public sealed record SystemStatusDto(
     string HealthStatus,
     IReadOnlyList<SystemCheckDto> Checks,
     IReadOnlyList<SystemJobDto> Jobs,
+    IReadOnlyList<JobRunDto> RecentJobRuns,
     OutboxSummaryDto Outbox,
     SystemFeaturesDto Features,
     IReadOnlyList<SigningKeyDto> SigningKeys);
@@ -42,7 +42,8 @@ public sealed record SystemJobDto(
     int? LastResult,
     string? LastError,
     int Runs,
-    int Failures);
+    int Failures,
+    bool IsOverdue);
 
 /// <summary>The optional parts of the deployment and whether they are set up.</summary>
 public sealed record SystemFeaturesDto(bool Email, bool Redis, int ExternalProviders, bool Telemetry);
@@ -53,10 +54,11 @@ public sealed record SigningKeyDto(string Thumbprint, DateTimeOffset NotBeforeUt
 /// <summary>Gathers the system page. Administrators only (the controller); reads nothing secret.</summary>
 public sealed class SystemStatus
 {
-    private static readonly DateTimeOffset StartedAt = new(Process.GetCurrentProcess().StartTime.ToUniversalTime(), TimeSpan.Zero);
+    internal static readonly DateTimeOffset StartedAt = new(Process.GetCurrentProcess().StartTime.ToUniversalTime(), TimeSpan.Zero);
 
     private readonly HealthCheckService _health;
-    private readonly IJobRegistry _jobs;
+    private readonly OperationalJobs _jobs;
+    private readonly IJobHistory _jobHistory;
     private readonly IOutboxMonitor _outbox;
     private readonly IEmailSender _email;
     private readonly IExternalLoginProviders _providers;
@@ -67,7 +69,8 @@ public sealed class SystemStatus
 
     public SystemStatus(
         HealthCheckService health,
-        IJobRegistry jobs,
+        OperationalJobs jobs,
+        IJobHistory jobHistory,
         IOutboxMonitor outbox,
         IEmailSender email,
         IExternalLoginProviders providers,
@@ -78,6 +81,7 @@ public sealed class SystemStatus
     {
         _health = health;
         _jobs = jobs;
+        _jobHistory = jobHistory;
         _outbox = outbox;
         _email = email;
         _providers = providers;
@@ -113,18 +117,8 @@ public sealed class SystemStatus
                 .Select(entry => new SystemCheckDto(entry.Key, entry.Value.Status.ToString(), entry.Value.Description, entry.Value.Duration.TotalMilliseconds))
                 .OrderBy(check => check.Name, StringComparer.Ordinal)
                 .ToList(),
-            _jobs.Snapshot()
-                .Select(job => new SystemJobDto(
-                    job.Name,
-                    job.Interval.TotalMinutes,
-                    job.LastStartedAtUtc,
-                    job.LastDuration?.TotalMilliseconds,
-                    job.LastSucceeded,
-                    job.LastResult,
-                    job.LastError,
-                    job.Runs,
-                    job.Failures))
-                .ToList(),
+            await _jobs.ListAsync(cancellationToken).ConfigureAwait(false),
+            await _jobHistory.RecentAsync(cancellationToken).ConfigureAwait(false),
             await _outbox.GetSummaryAsync(cancellationToken).ConfigureAwait(false),
             new SystemFeaturesDto(
                 await _email.IsConfiguredAsync(cancellationToken).ConfigureAwait(false),

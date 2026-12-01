@@ -280,6 +280,45 @@ public sealed class AccessRequestTests(OpenPortalFactory factory) : IClassFixtur
     }
 
     [Fact]
+    public async Task Request_search_filters_all_results_before_paging_and_preserves_reviewer_scope()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var reviewer = await factory.CreateUserAsync(Scenario.UniqueEmail("search-reviewer"), Scenario.Password);
+        var requester = await factory.CreateUserAsync(Scenario.UniqueEmail("search-applicant"), Scenario.Password);
+        var group = await Scenario.CreateGroupAsync(admin, reviewer.Id);
+        var otherGroup = await Scenario.CreateGroupAsync(admin);
+        await Scenario.GrantPageAsync(admin, PortalPages.AccessRequests, group);
+        var (visible, _, _) = await Scenario.CreateApplicationAsync(admin, new
+        {
+            allowAccessRequests = true,
+            accessRequestApprovers = new { groupId = group },
+        });
+        var (hidden, _, _) = await Scenario.CreateApplicationAsync(admin, new
+        {
+            allowAccessRequests = true,
+            accessRequestApprovers = new { groupId = otherGroup },
+        });
+
+        using var applicant = await Scenario.SignedInAsync(factory, requester);
+        using var assigned = await Scenario.SignedInAsync(factory, reviewer);
+        var keyword = $"Quarterly reporting {Guid.NewGuid():N}";
+        var match = await SubmitAsync(applicant, visible, keyword);
+        await SubmitAsync(applicant, hidden, keyword);
+        var other = await factory.CreateUserAsync(Scenario.UniqueEmail("search-unrelated"), Scenario.Password);
+        using var unrelated = await Scenario.SignedInAsync(factory, other);
+        await SubmitAsync(unrelated, visible);
+
+        const string queue = "/api/admin/access-requests?pageSize=1&search=";
+        var byReason = await Scenario.GetJsonAsync(assigned, queue + Uri.EscapeDataString(keyword.ToUpperInvariant()));
+        byReason.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid().ShouldBe(match);
+        byReason.GetProperty("totalCount").GetInt32().ShouldBe(1);
+        var byEmail = await Scenario.GetJsonAsync(assigned, queue + Uri.EscapeDataString(requester.Email));
+        byEmail.GetProperty("items").EnumerateArray().Single().GetProperty("id").GetGuid().ShouldBe(match);
+        byEmail.GetProperty("totalCount").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
     public async Task Concurrent_approval_and_rejection_leave_one_decision_with_a_matching_grant()
     {
         var (admin, administrator) = await Scenario.AdminAsync(factory);
@@ -302,9 +341,148 @@ public sealed class AccessRequestTests(OpenPortalFactory factory) : IClassFixtur
         access.EnumerateArray().Any(item => item.GetProperty("applicationId").GetGuid() == applicationId).ShouldBe(approved);
     }
 
-    private static async Task<Guid> SubmitAsync(ApiClient client, Guid applicationId)
+    [Fact]
+    public async Task Home_shows_available_and_requestable_apps_and_explains_organization_requirements()
     {
-        using var submitted = await client.PostAsync("/api/account/access-requests", new { applicationId });
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("catalog-user"), Scenario.Password);
+        using var applicant = await Scenario.SignedInAsync(factory, user);
+        var (available, _, _) = await Scenario.CreateApplicationAsync(admin);
+        var (blocked, _, _) = await Scenario.CreateApplicationAsync(admin, new { organizations = "required", allowAccessRequests = true });
+        var (requestable, _, _) = await Scenario.CreateApplicationAsync(admin, new { allowAccessRequests = true });
+        var (hidden, _, _) = await Scenario.CreateApplicationAsync(admin);
+
+        foreach (var application in new[] { available, blocked })
+        {
+            using var grant = await admin.PutAsync($"/api/admin/access/applications/{application}/users/{user.Id}", new { });
+            grant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var catalog = (await Scenario.GetJsonAsync(applicant, "/api/account/applications/catalog"))
+            .EnumerateArray().ToDictionary(item => item.GetProperty("id").GetGuid());
+        catalog.ContainsKey(hidden).ShouldBeFalse();
+        catalog[available].GetProperty("baseUrl").GetString().ShouldBe("https://crm.example.com");
+        catalog[blocked].GetProperty("baseUrl").ValueKind.ShouldBe(JsonValueKind.Null);
+        catalog[blocked].GetProperty("outcome").GetString().ShouldBe("organization_required");
+        catalog[blocked].GetProperty("canRequest").GetBoolean().ShouldBeFalse();
+        catalog[requestable].GetProperty("canRequest").GetBoolean().ShouldBeTrue();
+        catalog[requestable].GetProperty("baseUrl").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        var requestId = await SubmitAsync(applicant, requestable);
+        var requested = await CatalogApplicationAsync(applicant, requestable);
+        requested.GetProperty("latestRequest").GetProperty("id").GetGuid().ShouldBe(requestId);
+        requested.GetProperty("latestRequest").GetProperty("status").GetString().ShouldBe("pending");
+    }
+
+    [Fact]
+    public async Task A_temporary_personal_grant_can_be_renewed_once_with_a_later_date_and_the_same_roles()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("renewal-user"), Scenario.Password);
+        using var applicant = await Scenario.SignedInAsync(factory, user);
+        using var otherTab = await Scenario.SignedInAsync(factory, user);
+        var (applicationId, _, _) = await Scenario.CreateApplicationAsync(admin, new
+        {
+            allowAccessRequests = true,
+            roles = new[] { new { key = "reader", displayName = "Reader" }, new { key = "manager", displayName = "Manager" } },
+        });
+        var originalEnd = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds());
+        using (var grant = await admin.PutAsync($"/api/admin/access/applications/{applicationId}/users/{user.Id}", new
+        {
+            roles = new[] { "reader" },
+            expiresAtUtc = originalEnd,
+        }))
+        {
+            grant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var application = await CatalogApplicationAsync(applicant, applicationId);
+        application.GetProperty("renewableUntilUtc").GetDateTimeOffset().ShouldBe(originalEnd);
+        application.GetProperty("canRequest").GetBoolean().ShouldBeFalse();
+
+        var renewal = new { applicationId, renewal = true };
+        var submissions = await Task.WhenAll(
+            applicant.PostAsync("/api/account/access-requests", renewal),
+            otherTab.PostAsync("/api/account/access-requests", renewal));
+        using var accepted = submissions.Single(response => response.StatusCode == HttpStatusCode.Created);
+        using var duplicate = submissions.Single(response => response != accepted);
+        await Scenario.ExpectErrorAsync(duplicate, HttpStatusCode.Conflict, "access.request_already_pending");
+        var submitted = await Scenario.JsonAsync(accepted, HttpStatusCode.Created);
+        var requestId = submitted.GetProperty("id").GetGuid();
+        submitted.GetProperty("renewalOfExpiresAtUtc").GetDateTimeOffset().ShouldBe(originalEnd);
+        var waiting = await CatalogApplicationAsync(applicant, applicationId);
+        waiting.GetProperty("latestRequest").GetProperty("id").GetGuid().ShouldBe(requestId);
+        waiting.GetProperty("baseUrl").GetString().ShouldBe("https://crm.example.com");
+
+        var approvalUrl = $"/api/admin/access-requests/{requestId}/approve";
+        using (var shortRenewal = await admin.PostAsync(approvalUrl, new { expiresAtUtc = originalEnd }))
+        {
+            await Scenario.ExpectErrorAsync(shortRenewal, HttpStatusCode.BadRequest, "access.renewal_expiry_invalid");
+        }
+
+        var newEnd = originalEnd.AddDays(3);
+        using var approved = await admin.PostAsync(approvalUrl, new { expiresAtUtc = newEnd, roles = new[] { "manager" } });
+        var decision = await Scenario.JsonAsync(approved, HttpStatusCode.OK);
+        decision.GetProperty("grantedUntilUtc").GetDateTimeOffset().ShouldBe(newEnd);
+        decision.GetProperty("roles").EnumerateArray().Single().GetString().ShouldBe("reader");
+
+        var renewed = await CatalogApplicationAsync(applicant, applicationId);
+        renewed.GetProperty("expiresAtUtc").GetDateTimeOffset().ShouldBe(newEnd);
+        renewed.GetProperty("latestRequest").GetProperty("status").GetString().ShouldBe("approved");
+    }
+
+    [Fact]
+    public async Task A_renewal_neither_extends_a_group_grant_nor_restores_a_revoked_personal_grant()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("renewal-revoked"), Scenario.Password);
+        using var applicant = await Scenario.SignedInAsync(factory, user);
+        var (applicationId, _, _) = await Scenario.CreateApplicationAsync(admin, new { allowAccessRequests = true });
+        var group = await Scenario.CreateGroupAsync(admin, user.Id);
+        var originalEnd = DateTimeOffset.UtcNow.AddDays(1);
+        using (var groupGrant = await admin.PutAsync($"/api/admin/access/applications/{applicationId}/groups/{group}", new { expiresAtUtc = originalEnd }))
+        {
+            groupGrant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var groupOnly = await CatalogApplicationAsync(applicant, applicationId);
+        groupOnly.GetProperty("renewableUntilUtc").ValueKind.ShouldBe(JsonValueKind.Null);
+        var renewal = new { applicationId, renewal = true };
+        using (var refused = await applicant.PostAsync("/api/account/access-requests", renewal))
+        {
+            await Scenario.ExpectErrorAsync(refused, HttpStatusCode.Conflict, "access.renewal_unavailable");
+        }
+
+        var grantUrl = $"/api/admin/access/applications/{applicationId}/users/{user.Id}";
+        using (var personal = await admin.PutAsync(grantUrl, new { expiresAtUtc = originalEnd }))
+        {
+            personal.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        using var submitted = await applicant.PostAsync("/api/account/access-requests", renewal);
+        var requestId = (await Scenario.JsonAsync(submitted, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        using (var revoked = await admin.DeleteAsync(grantUrl))
+        {
+            revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        using var approval = await admin.PostAsync($"/api/admin/access-requests/{requestId}/approve", new { expiresAtUtc = originalEnd.AddDays(1) });
+        await Scenario.ExpectErrorAsync(approval, HttpStatusCode.Conflict, "access.renewal_unavailable");
+        var after = await CatalogApplicationAsync(applicant, applicationId);
+        after.GetProperty("renewableUntilUtc").ValueKind.ShouldBe(JsonValueKind.Null);
+        after.GetProperty("latestRequest").GetProperty("status").GetString().ShouldBe("pending");
+    }
+
+    private static async Task<JsonElement> CatalogApplicationAsync(ApiClient client, Guid applicationId) =>
+        (await Scenario.GetJsonAsync(client, "/api/account/applications/catalog"))
+        .EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == applicationId);
+
+    private static async Task<Guid> SubmitAsync(ApiClient client, Guid applicationId, string? reason = null)
+    {
+        using var submitted = await client.PostAsync("/api/account/access-requests", new { applicationId, reason });
 
         return (await Scenario.JsonAsync(submitted, HttpStatusCode.Created)).GetProperty("id").GetGuid();
     }

@@ -195,7 +195,26 @@
   <data name="guards.redirecting" xml:space="preserve"><value>Ritorno all'applicazione…</value></data>
   <data name="launchpad.title" xml:space="preserve"><value>Le tue applicazioni</value></data>
   <data name="launchpad.newTab" xml:space="preserve"><value>Si apre in una nuova scheda</value></data>
-  <data name="launchpad.empty" xml:space="preserve"><value>Non hai ancora accesso ad alcuna applicazione.</value></data>
+  <data name="launchpad.empty" xml:space="preserve"><value>Nessuna applicazione nel catalogo</value></data>
+  <data name="launchpad.emptyHint" xml:space="preserve"><value>Qui trovi le applicazioni che puoi aprire o per cui puoi chiedere l’accesso.</value></data>
+  <data name="launchpad.search" xml:space="preserve"><value>Cerca applicazioni</value></data>
+  <data name="launchpad.filter.available" xml:space="preserve"><value>Disponibili</value></data>
+  <data name="launchpad.filter.requestable" xml:space="preserve"><value>Richiedibili</value></data>
+  <data name="launchpad.filter.pending" xml:space="preserve"><value>In attesa di decisione</value></data>
+  <data name="launchpad.filter.temporary" xml:space="preserve"><value>Accessi temporanei</value></data>
+  <data name="launchpad.open" xml:space="preserve"><value>Apri</value></data>
+  <data name="launchpad.openContext" xml:space="preserve"><value>Apri {application}</value></data>
+  <data name="launchpad.personalExpiry" xml:space="preserve"><value>Accesso personale fino al {date}</value></data>
+  <data name="launchpad.security" xml:space="preserve"><value>Apri le impostazioni di sicurezza</value></data>
+  <data name="requests.renew" xml:space="preserve"><value>Chiedi il rinnovo</value></data>
+  <data name="requests.renewal" xml:space="preserve"><value>Rinnovo</value></data>
+  <data name="requests.renewalPendingSince" xml:space="preserve"><value>Rinnovo richiesto {when}</value></data>
+  <data name="requests.renewalTitle" xml:space="preserve"><value>Chiedi il rinnovo per {application}</value></data>
+  <data name="requests.renewalSent" xml:space="preserve"><value>Richiesta di rinnovo inviata</value></data>
+  <data name="requests.renewalApproveTitle" xml:space="preserve"><value>Rinnova l’accesso a {application}</value></data>
+  <data name="requests.renewalExpiryHint" xml:space="preserve"><value>I ruoli attuali restano validi. Scegli una scadenza successiva al {date}.</value></data>
+  <data name="error.access.renewal_unavailable" xml:space="preserve"><value>La concessione personale temporanea è assente, è cambiata o è scaduta.</value></data>
+  <data name="error.access.renewal_expiry_invalid" xml:space="preserve"><value>Scegli una scadenza successiva a quella della concessione attuale.</value></data>
   <data name="dashboard.access.title" xml:space="preserve"><value>Accesso alle applicazioni</value></data>
   <data name="dashboard.access.description" xml:space="preserve"><value>Registra le applicazioni, organizza gli utenti in gruppi e decidi chi può aprire cosa.</value></data>
   <data name="users.access" xml:space="preserve"><value>Accessi</value></data>
@@ -945,7 +964,7 @@
   <data name="account.requests.asked" xml:space="preserve"><value>Richiesta {when}</value></data>
   <data name="account.requests.decided" xml:space="preserve"><value>decisa {when}</value></data>
   <data name="requests.admin.title" xml:space="preserve"><value>Richieste di accesso</value></data>
-  <data name="requests.admin.description" xml:space="preserve"><value>Persone che chiedono applicazioni che non possono aprire. Approvare concede l’applicazione con i ruoli che scegli.</value></data>
+  <data name="requests.admin.description" xml:space="preserve"><value>Esamina le richieste di accesso e di rinnovo. Puoi scegliere i ruoli per i nuovi accessi e la scadenza per i rinnovi.</value></data>
   <data name="requests.admin.listTitle" xml:space="preserve"><value>Richieste</value></data>
   <data name="requests.admin.pendingCount_one" xml:space="preserve"><value>1 richiesta in attesa di decisione</value></data>
   <data name="requests.admin.pendingCount_other" xml:space="preserve"><value>{count} richieste in attesa di decisione</value></data>
@@ -977,7 +996,7 @@
   <data name="requests.noteMax" xml:space="preserve"><value>Massimo {max} caratteri.</value></data>
   <data name="applications.tab.access" xml:space="preserve"><value>Accesso</value></data>
   <data name="applications.requests.title" xml:space="preserve"><value>Gli utenti possono richiedere l'accesso</value></data>
-  <data name="applications.requests.hint" xml:space="preserve"><value>Chi non può aprire l'applicazione la vede nel proprio catalogo e nella pagina di accesso negato, e può richiederla.</value></data>
+  <data name="applications.requests.hint" xml:space="preserve"><value>Gli utenti possono chiedere accesso dalla Home o dalla pagina di accesso negato. Chi ha una concessione personale temporanea può chiederne il rinnovo dalla Home.</value></data>
   <data name="applications.organizations.title" xml:space="preserve"><value>Organizzazioni</value></data>
   <data name="applications.organizations.hint" xml:space="preserve"><value>Per applicazioni che tengono separate più organizzazioni (tenant), come un CRM al servizio di più aziende.</value></data>
   <data name="applications.organizations.none" xml:space="preserve"><value>Non usate</value></data>
@@ -1357,14 +1376,14 @@
   <data name="privacy.export.title" xml:space="preserve"><value>I tuoi dati</value></data>
   <data name="privacy.export.description" xml:space="preserve"><value>Scarica una copia di tutto ciò che il portale conserva su di te: profilo, accessi, notifiche e attività.</value></data>
   <data name="privacy.export.action" xml:space="preserve"><value>Scarica i miei dati</value></data>
-  <data name="privacy.export.confirm" xml:space="preserve"><value>Inserisci la password per scaricare un file ZIP con i tuoi dati.</value></data>
+  <data name="privacy.export.confirm" xml:space="preserve"><value>Conferma la tua identità per scaricare un file ZIP con i tuoi dati.</value></data>
   <data name="privacy.export.done" xml:space="preserve"><value>I tuoi dati sono stati scaricati</value></data>
   <data name="privacy.export.failed" xml:space="preserve"><value>Impossibile preparare i tuoi dati</value></data>
   <data name="privacy.delete.title" xml:space="preserve"><value>Elimina il mio account</value></data>
   <data name="privacy.delete.description" xml:space="preserve"><value>Il tuo account e i suoi dati vengono eliminati dopo un periodo di grazia. Fino ad allora puoi ripensarci accedendo di nuovo.</value></data>
   <data name="privacy.delete.action" xml:space="preserve"><value>Elimina account</value></data>
   <data name="privacy.delete.confirmTitle" xml:space="preserve"><value>Eliminare il tuo account?</value></data>
-  <data name="privacy.delete.confirm" xml:space="preserve"><value>Inserisci la password per confermare. Verrai disconnesso ovunque, nel portale e nelle sue applicazioni.</value></data>
+  <data name="privacy.delete.confirm" xml:space="preserve"><value>Conferma la tua identità. Verrai disconnesso dal portale e dalle sue applicazioni.</value></data>
   <data name="privacy.delete.warningTitle" xml:space="preserve"><value>Cosa succede</value></data>
   <data name="privacy.delete.warning" xml:space="preserve"><value>Alla fine del periodo di grazia profilo, accessi e notifiche vengono cancellati definitivamente. Il registro di sicurezza conserva le sue voci fino alla loro scadenza.</value></data>
   <data name="privacy.delete.failed" xml:space="preserve"><value>Impossibile programmare la cancellazione</value></data>
@@ -2165,4 +2184,42 @@
   <data name="access.effective.ended" xml:space="preserve"><value>scaduto il {date}</value></data>
   <data name="error.access.review_concurrent_change" xml:space="preserve"><value>La revisione o le autorizzazioni sono cambiate. Ricarica la revisione e riprova.</value></data>
   <data name="error.access.approver_group_in_use" xml:space="preserve"><value>Modifica le applicazioni che usano questo gruppo per approvare gli accessi prima di eliminarlo.</value></data>
+  <data name="privacy.confirmPasskey" xml:space="preserve"><value>Conferma con passkey</value></data>
+  <data name="users.permissions.area" xml:space="preserve"><value>Operazioni sugli account</value></data>
+  <data name="users.permissions.manage" xml:space="preserve"><value>Creazione e modifica account</value></data>
+  <data name="users.permissions.invite" xml:space="preserve"><value>Inviti e approvazioni delle registrazioni</value></data>
+  <data name="users.permissions.sessions" xml:space="preserve"><value>Sessioni e token</value></data>
+  <data name="users.permissions.credentials" xml:space="preserve"><value>Password e indirizzi di accesso</value></data>
+  <data name="users.permissions.mfa" xml:space="preserve"><value>Ripristino di MFA e passkey</value></data>
+  <data name="users.permissions.export" xml:space="preserve"><value>Esportazione dei dati utente</value></data>
+  <data name="users.permissions.delete" xml:space="preserve"><value>Eliminazione account</value></data>
+  <data name="users.permissions.access" xml:space="preserve"><value>Gestione degli accessi alle app</value></data>
+  <data name="reviews.schedules.title" xml:space="preserve"><value>Revisioni programmate</value></data>
+  <data name="reviews.schedules.description" xml:space="preserve"><value>Imposta la frequenza della revisione e il gruppo responsabile.</value></data>
+  <data name="reviews.schedules.add" xml:space="preserve"><value>Programma una revisione</value></data>
+  <data name="reviews.schedules.owner" xml:space="preserve"><value>Gruppo responsabile</value></data>
+  <data name="reviews.schedules.interval" xml:space="preserve"><value>Ripeti ogni (giorni)</value></data>
+  <data name="reviews.schedules.duration" xml:space="preserve"><value>Tempo per completare (giorni)</value></data>
+  <data name="reviews.schedules.nextLabel" xml:space="preserve"><value>Prossima esecuzione</value></data>
+  <data name="reviews.schedules.nextHint" xml:space="preserve"><value>Lascia vuoto per iniziare al prossimo controllo.</value></data>
+  <data name="reviews.schedules.next" xml:space="preserve"><value>Prossima revisione {date}</value></data>
+  <data name="reviews.schedules.every_one" xml:space="preserve"><value>Ogni giorno</value></data>
+  <data name="reviews.schedules.every_other" xml:space="preserve"><value>Ogni {count} giorni</value></data>
+  <data name="reviews.schedules.stop" xml:space="preserve"><value>Interrompi la ricorrenza</value></data>
+  <data name="reviews.schedules.saved" xml:space="preserve"><value>Programmazione aggiornata</value></data>
+  <data name="reviews.overdue" xml:space="preserve"><value>In ritardo</value></data>
+  <data name="reviews.onlyOverdue" xml:space="preserve"><value>Solo revisioni in ritardo</value></data>
+  <data name="validation.reviews.days" xml:space="preserve"><value>Inserisci un numero da 1 a 365.</value></data>
+  <data name="error.access.review_schedule_days_invalid" xml:space="preserve"><value>Scegli da 1 a 365 giorni.</value></data>
+  <data name="audit.action.access.review_schedule_changed" xml:space="preserve"><value>Programmazione delle revisioni modificata</value></data>
+  <data name="notification.access.review_due.title" xml:space="preserve"><value>Scadenza della revisione degli accessi</value></data>
+  <data name="notification.access.review_due.body" xml:space="preserve"><value>La revisione {review} per {application} scade il {date}.</value></data>
+  <data name="notification.access.grant_expiring.title" xml:space="preserve"><value>Accesso temporaneo in scadenza</value></data>
+  <data name="notification.access.grant_expiring.body" xml:space="preserve"><value>Il tuo accesso personale a {application} scade il {date}.</value></data>
+  <data name="system.job.access.reviews" xml:space="preserve"><value>Revisioni programmate degli accessi</value></data>
+  <data name="system.jobs.overdue" xml:space="preserve"><value>{name} è in ritardo</value></data>
+  <data name="system.jobs.history" xml:space="preserve"><value>Ultime esecuzioni su tutte le istanze</value></data>
+  <data name="system.alert.title" xml:space="preserve"><value>Operazioni da controllare</value></data>
+  <data name="system.alert.delivery_one" xml:space="preserve"><value>Una consegna non è riuscita.</value></data>
+  <data name="system.alert.delivery_other" xml:space="preserve"><value>{count} consegne non sono riuscite.</value></data>
 </root>

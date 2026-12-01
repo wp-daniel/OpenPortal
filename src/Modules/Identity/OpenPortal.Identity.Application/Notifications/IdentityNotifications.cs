@@ -46,6 +46,9 @@ public static class IdentityNotificationTypes
 /// <summary>The kinds of work Identity notices are addressed to; the host maps each to the people who may do it.</summary>
 public static class IdentityNotificationRoles
 {
-    /// <summary>Whoever manages accounts (approves registrations).</summary>
+    /// <summary>Whoever approves registrations.</summary>
     public const string UserReviewers = "identity.user_reviewers";
+
+    /// <summary>Whoever handles account deletion.</summary>
+    public const string DeletionReviewers = "identity.deletion_reviewers";
 }

@@ -5,6 +5,7 @@ using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain;
 using OpenPortal.Access.Domain.Applications;
 using OpenPortal.Access.Domain.Grants;
+using OpenPortal.Access.Domain.Requests;
 using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Auditing;
 using OpenPortal.SharedKernel.Results;
@@ -130,6 +131,72 @@ internal sealed class AccessAdministrationService : IAccessAdministrationService
         _caller.UserId is Guid userId
             ? Result<UserAccessDto>.Success(await ReadUserAccessAsync(userId, cancellationToken).ConfigureAwait(false))
             : Result<UserAccessDto>.Failure(AccessErrors.SignInRequired);
+
+    public async Task<Result<IReadOnlyList<ApplicationCatalogItemDto>>> GetMyCatalogAsync(CancellationToken cancellationToken)
+    {
+        if (_caller.UserId is not Guid userId)
+        {
+            return Result<IReadOnlyList<ApplicationCatalogItemDto>>.Failure(AccessErrors.SignInRequired);
+        }
+
+        var access = await ReadUserAccessAsync(userId, cancellationToken).ConfigureAwait(false);
+        var byApplication = access.Applications.ToDictionary(item => item.ApplicationId);
+        var known = byApplication.Keys.ToArray();
+        var requests = _db.AccessRequests.AsNoTracking().Where(request => request.UserId == userId);
+
+        var applications = await _db.Applications.AsNoTracking()
+            .Where(application => known.Contains(application.Id)
+                || (application.Status == ApplicationStatus.Active && application.AllowAccessRequests)
+                || requests.Any(request => request.ApplicationId == application.Id && request.Status == AccessRequestStatus.Pending))
+            .Select(application => new
+            {
+                application.Id,
+                application.ClientId,
+                application.DisplayName,
+                application.Description,
+                application.BaseUrl,
+                application.Status,
+                application.AllowAccessRequests,
+            })
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        var ids = applications.Select(application => application.Id).ToArray();
+        var latest = await requests.Where(request => ids.Contains(request.ApplicationId))
+            .GroupBy(request => request.ApplicationId)
+            .Select(group => group.OrderByDescending(request => request.CreatedAtUtc).ThenByDescending(request => request.Id).First())
+            .ToDictionaryAsync(request => request.ApplicationId, cancellationToken).ConfigureAwait(false);
+
+        var now = _clock.UtcNow;
+        var catalog = new List<ApplicationCatalogItemDto>(applications.Count);
+        foreach (var application in applications.OrderBy(application => application.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            var item = byApplication.GetValueOrDefault(application.Id);
+            var activeSources = item?.Sources.Where(source => source.Active).ToArray() ?? [];
+            var request = latest.GetValueOrDefault(application.Id);
+            var active = application.Status == ApplicationStatus.Active;
+            var acceptsRequests = active && application.AllowAccessRequests;
+            var outcome = active ? item?.Outcome : "inactive";
+            if (outcome is null && (request?.GrantedUntilUtc ?? request?.RenewalOfExpiresAtUtc) <= now)
+            {
+                outcome = "expired";
+            }
+
+            catalog.Add(new ApplicationCatalogItemDto(
+                application.Id,
+                application.ClientId,
+                application.DisplayName,
+                application.Description,
+                outcome is "granted" or "organization_choice" ? application.BaseUrl : null,
+                outcome,
+                activeSources.All(source => source.ExpiresAtUtc.HasValue) ? activeSources.Max(source => source.ExpiresAtUtc) : null,
+                CanRequest: acceptsRequests && activeSources.Length == 0,
+                RenewableUntilUtc: acceptsRequests ? activeSources.FirstOrDefault(source => source.GroupPath.Count == 0)?.ExpiresAtUtc : null,
+                LatestRequest: request?.ToMine(application.DisplayName),
+                OrganizationRequiresMultiFactor: item?.OrganizationRequiresMultiFactor ?? false));
+        }
+
+        return Result<IReadOnlyList<ApplicationCatalogItemDto>>.Success(catalog);
+    }
 
     private async Task<UserAccessDto> ReadUserAccessAsync(Guid userId, CancellationToken cancellationToken)
     {

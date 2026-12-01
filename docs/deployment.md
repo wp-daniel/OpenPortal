@@ -71,6 +71,15 @@ use certificates of your own instead, set `Oidc:SigningCertificatePath` and `Oid
 (PKCS#12, with their passwords); they take precedence. Several instances must share `/data/keys` and use the
 same certificates.
 
+## Testing a restore
+
+Back up the database, the Data Protection key ring and the OIDC signing and encryption key ring together.
+For SQLite, use the online backup API or stop the portal before copying the database. For PostgreSQL, restore
+the backup to a separate database. Use the same key-ring storage and any certificate passwords as the source.
+Start the restored copy in isolation and verify a fresh login, an existing session, OpenID discovery and the
+signing key IDs in JWKS. Check backup access and retention as you would for the live data.
+`RestoreTests` exercises this procedure for SQLite and file-backed key rings.
+
 ## Behind a reverse proxy
 
 Terminate TLS in a proxy (Caddy, Traefik, nginx, a cloud load balancer) and forward to port 8080. Then:
@@ -203,11 +212,11 @@ not allowed.
 
 ## Background jobs
 
-Every instance runs the same sweeps (access expiry each minute, account deletion and session retention each hour,
-the notification digest every 15 minutes, audit and notification retention once a day); each is safe to run on several
-instances at once. **Security → System** shows, for the instance that answered, each job's last run,
-duration and outcome, and runs one now on request (audited). It also shows the readiness checks, the delivery
-queue, which optional parts are configured and the signing keys.
+Every instance runs the same sweeps. Access expiry runs every minute, access reviews and the notification
+digest every 15 minutes, account deletion and session retention every hour, and audit and notification
+retention every day. **Security → System** shows the last run, duration and outcome persisted across
+instances, up to 50 recent runs, and an audited manual trigger. The notification retention sweep removes job
+history older than 30 days. The `background-jobs` readiness check reports failures and overdue jobs as degraded.
 
 ## Several instances (Redis)
 
@@ -233,10 +242,12 @@ ASP.NET Core, HttpClient, EF Core/Npgsql and the runtime, plus the portal's own 
   `/legal/accept`, or answers `consent_required` with `prompt=none`). Published versions never change.
 - **Account deletion.** Self-service deletion is on by default with a 30-day grace period (**Security → Portal
   settings → Privacy**). A request ends the account's sessions and tokens at once; a background job in every
-  instance deletes the accounts whose grace period ended, once an hour (several instances are safe). The audit log
-  keeps its entries about the account until `Audit:RetentionDays`.
-- **Data export.** `POST /api/account/data-export` builds a ZIP from every module (`IPersonalDataSource`);
-  nothing secret (password hash, second-factor keys, token hashes) is included.
+  instance deletes the accounts whose grace period ended. The account deletion and its cleanup record are
+  committed together. The job retries removal of access data and notifications if a module was unavailable.
+  The audit log keeps its entries about the account until `Audit:RetentionDays`.
+- **Data export.** `POST /api/account/data-export` builds a ZIP from every module (`IPersonalDataSource`)
+  and excludes authentication secrets. Account deletion and export accept the password or a fresh assertion
+  from a registered passkey.
 
 ## Support sessions and tokens
 

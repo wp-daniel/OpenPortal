@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Info, Loader2, X } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { accessRequestsApi, requestKeys } from '@/api/requests'
 import type { AccessRequest, AccessRequestStatus } from '@/api/types'
@@ -21,13 +21,13 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notify } from '@/hooks/useToast'
+import { useDebounced } from '@/hooks/useDebounced'
 import { formatDate, formatRelative } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 import { useAccessRefresh } from '@/lib/access'
 import { fromLocalInput } from '@/lib/dateInput'
 import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError } from '@/lib/forms'
-import { matchesSearch } from '@/lib/tableFilter'
 
 const PAGE_SIZE = 25
 const NOTE_MAX_LENGTH = 500
@@ -47,19 +47,15 @@ export function AdminAccessRequestsPage() {
   const [search, setSearch] = useState('')
   const [decision, setDecision] = useState<Decision | null>(null)
 
+  const term = useDebounced(search.trim())
   const requests = useQuery({
-    queryKey: [...requestKeys.admin, { status, page }],
-    queryFn: ({ signal }) => accessRequestsApi.list({ page, pageSize: PAGE_SIZE, status: status || undefined }, signal),
+    queryKey: [...requestKeys.admin, { status, page, search: term }],
+    queryFn: ({ signal }) => accessRequestsApi.list({ page, pageSize: PAGE_SIZE, status: status || undefined, search: term }, signal),
     placeholderData: (previous) => previous,
   })
 
-  const visible = useMemo(
-    () =>
-      (requests.data?.items ?? []).filter((request) =>
-        matchesSearch(search, request.user.displayName, request.user.email, request.application.displayName, request.reason),
-      ),
-    [requests.data, search],
-  )
+  const visible = requests.data?.items ?? []
+  const emptyQueue = status === 'pending' && term === ''
 
   const totalPages = requests.data ? Math.max(1, Math.ceil(requests.data.totalCount / PAGE_SIZE)) : 1
 
@@ -85,7 +81,10 @@ export function AdminAccessRequestsPage() {
       >
         <TableToolbar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => {
+            setPage(1)
+            setSearch(value)
+          }}
           searchPlaceholder={t('requests.admin.search')}
           filtersActive={search !== '' || status !== 'pending'}
           onReset={() => {
@@ -109,8 +108,8 @@ export function AdminAccessRequestsPage() {
 
         {requests.data && visible.length === 0 && (
           <EmptyState
-            title={status === 'pending' ? t('requests.admin.emptyPending.title') : t('requests.admin.empty.title')}
-            description={status === 'pending' ? t('requests.admin.emptyPending.description') : t('requests.admin.empty.description')}
+            title={emptyQueue ? t('requests.admin.emptyPending.title') : t('requests.admin.empty.title')}
+            description={emptyQueue ? t('requests.admin.emptyPending.description') : t('requests.admin.empty.description')}
           />
         )}
 
@@ -143,7 +142,10 @@ export function AdminAccessRequestsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
-                      <div className="font-medium">{request.application.displayName}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{request.application.displayName}</span>
+                        {request.renewalOfExpiresAtUtc && <Badge variant="outline">{t('requests.renewal')}</Badge>}
+                      </div>
                       <div className="text-muted-foreground font-mono text-xs">{request.application.clientId}</div>
                     </TableCell>
                     <TableCell className="max-w-64">
@@ -216,7 +218,7 @@ function RequestStatus({ request }: { request: AccessRequest }) {
   const badge = <Badge variant={variant}>{t(`requests.status.${request.status}`)}</Badge>
 
   if (request.status === 'pending') {
-    return request.hasAccess ? (
+    return request.hasAccess && !request.renewalOfExpiresAtUtc ? (
       <div className="grid gap-1">
         {badge}
         <span className="text-muted-foreground text-xs">{t('requests.hasAccess')}</span>
@@ -252,6 +254,7 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
   const { t } = useI18n()
   const refreshAccess = useAccessRefresh()
   const { request, kind } = decision
+  const renewalEnd = request.renewalOfExpiresAtUtc
   const [roles, setRoles] = useState<string[]>([])
   const [note, setNote] = useState('')
   const [until, setUntil] = useState('')
@@ -261,7 +264,9 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
   const decide = useMutation({
     mutationFn: (expiresAtUtc: string | null) => {
       const text = note.trim() === '' ? null : note.trim()
-      return kind === 'approve' ? accessRequestsApi.approve(request.id, roles, text, expiresAtUtc) : accessRequestsApi.reject(request.id, text)
+      return kind === 'approve'
+        ? accessRequestsApi.approve(request.id, renewalEnd ? null : roles, text, expiresAtUtc)
+        : accessRequestsApi.reject(request.id, text)
     },
     meta: { handlesErrors: true },
     onSuccess: async () => {
@@ -285,6 +290,11 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
 
     setError(undefined)
     const expiresAtUtc = fromLocalInput(until)
+    if (kind === 'approve' && renewalEnd && (!expiresAtUtc || Date.parse(expiresAtUtc) <= Date.parse(renewalEnd))) {
+      setExpiryError(t('error.access.renewal_expiry_invalid'))
+      return
+    }
+
     if (kind === 'approve' && until && (!expiresAtUtc || Date.parse(expiresAtUtc) <= Date.now())) {
       setExpiryError(t('error.access.expiry_in_past'))
       return
@@ -299,7 +309,7 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
       <DialogHeader>
         <DialogTitle>
           {kind === 'approve'
-            ? t('requests.approveTitle', { application: request.application.displayName })
+            ? t(renewalEnd ? 'requests.renewalApproveTitle' : 'requests.approveTitle', { application: request.application.displayName })
             : t('requests.rejectTitle', { application: request.application.displayName })}
         </DialogTitle>
         <DialogDescription>{t('requests.decisionFor', { name: request.user.displayName, email: request.user.email })}</DialogDescription>
@@ -310,14 +320,14 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
           <blockquote className="text-muted-foreground border-l-2 pl-3 text-sm italic">{request.reason}</blockquote>
         )}
 
-        {kind === 'approve' && request.hasAccess && (
+        {kind === 'approve' && request.hasAccess && !renewalEnd && (
           <Alert>
             <Info />
             <AlertDescription>{t('requests.hasAccessHint')}</AlertDescription>
           </Alert>
         )}
 
-        {kind === 'approve' && request.applicationRoles.length > 0 && (
+        {kind === 'approve' && !renewalEnd && request.applicationRoles.length > 0 && (
           <div className="grid gap-2">
             <Label>{t('requests.roles')}</Label>
             <p className="text-muted-foreground text-xs">{t('requests.rolesHint')}</p>
@@ -326,8 +336,15 @@ function DecisionForm({ decision, onDone }: { decision: Decision; onDone: () => 
         )}
 
         {kind === 'approve' && (
-          <FormField label={t('access.expiry.until')} htmlFor="decision-expiry" hint={t('access.expiry.hint')} error={expiryError}>
-            <Input type="datetime-local" value={until} onChange={(event) => setUntil(event.target.value)} />
+          <FormField
+            label={t('access.expiry.until')}
+            htmlFor="decision-expiry"
+            hint={renewalEnd
+              ? t('requests.renewalExpiryHint', { date: formatDate(renewalEnd, { dateStyle: 'medium', timeStyle: 'short' }) })
+              : t('access.expiry.hint')}
+            error={expiryError}
+          >
+            <Input type="datetime-local" required={!!renewalEnd} value={until} onChange={(event) => setUntil(event.target.value)} />
           </FormField>
         )}
 

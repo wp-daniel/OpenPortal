@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Fingerprint, Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { accountApi } from '@/api/auth'
+import { accountApi, PASSKEYS_KEY } from '@/api/auth'
 import type { Passkey } from '@/api/types'
 import { FormField } from '@/components/FormField'
 import { Section } from '@/components/Section'
@@ -29,7 +29,6 @@ import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError } from '@/lib/forms'
 import { createPasskey, isPasskeyCancelled, passkeysSupported } from '@/lib/webauthn'
 
-const PASSKEYS_KEY = ['account-passkeys'] as const
 const NAME_MAX_LENGTH = 64
 
 /**

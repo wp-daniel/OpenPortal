@@ -317,6 +317,24 @@ public sealed record SliceDto<T>(IReadOnlyList<T> Items, int TotalCount);
 /// <summary>An application on a user's launchpad.</summary>
 public sealed record LaunchpadItemDto(Guid Id, string ClientId, string DisplayName, string? Description, string BaseUrl, string? IconUrl = null);
 
+/// <summary>An application visible in the signed-in user's catalog.</summary>
+/// <param name="Outcome">The effective access outcome, or null if the user has no grant to explain.</param>
+/// <param name="ExpiresAtUtc">When effective access ends, after all active grants are considered.</param>
+/// <param name="RenewableUntilUtc">End of the active personal grant, if it can be renewed.</param>
+public sealed record ApplicationCatalogItemDto(
+    Guid Id,
+    string ClientId,
+    string DisplayName,
+    string? Description,
+    string? BaseUrl,
+    string? Outcome,
+    DateTimeOffset? ExpiresAtUtc,
+    bool CanRequest,
+    DateTimeOffset? RenewableUntilUtc,
+    MyAccessRequestDto? LatestRequest,
+    bool OrganizationRequiresMultiFactor,
+    string? IconUrl = null);
+
 /// <summary>The answer to "may this user sign in to this client".</summary>
 /// <param name="Allowed">True only when the application is active and the user holds a grant.</param>
 /// <param name="ApplicationName">Display name to show on a refusal; null for an unknown client.</param>
@@ -516,7 +534,8 @@ public sealed record MyAccessRequestDto(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? DecidedAtUtc,
     string? DecisionNote,
-    DateTimeOffset? GrantedUntilUtc = null);
+    DateTimeOffset? GrantedUntilUtc = null,
+    DateTimeOffset? RenewalOfExpiresAtUtc = null);
 
 /// <summary>A request as a reviewer sees it.</summary>
 /// <param name="ApplicationRoles">The roles the application defines, to choose from when approving.</param>
@@ -535,7 +554,8 @@ public sealed record AccessRequestDto(
     IReadOnlyList<string> Roles,
     IReadOnlyList<ApplicationRoleDto> ApplicationRoles,
     bool HasAccess,
-    DateTimeOffset? GrantedUntilUtc = null);
+    DateTimeOffset? GrantedUntilUtc = null,
+    DateTimeOffset? RenewalOfExpiresAtUtc = null);
 
 /// <summary>A page of access requests, oldest pending first, then newest decided.</summary>
 /// <param name="PendingCount">Requests waiting for a decision in total, whatever the filter.</param>
@@ -563,6 +583,10 @@ public sealed class AccessRequestQuery
 
     /// <summary>Only the requests for one application.</summary>
     public Guid? ApplicationId { get; init; }
+
+    /// <summary>Searches requester name or email, application name or client id, and reason.</summary>
+    [StringLength(256, ErrorMessage = "validation.search.max")]
+    public string? Search { get; init; }
 }
 
 /// <summary>The signed-in user asks for an application.</summary>
@@ -574,6 +598,9 @@ public sealed class SubmitAccessRequest
     /// <summary>Why they need it, for the reviewer.</summary>
     [StringLength(500, ErrorMessage = "validation.reason.max")]
     public string? Reason { get; init; }
+
+    /// <summary>Extends the caller's current temporary personal grant.</summary>
+    public bool Renewal { get; init; }
 }
 
 /// <summary>A reviewer's decision.</summary>
@@ -716,7 +743,8 @@ public sealed record AccessReviewSummaryDto(
     bool RevokeUndecided,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? DueAtUtc,
-    DateTimeOffset? ClosedAtUtc);
+    DateTimeOffset? ClosedAtUtc,
+    bool IsOverdue = false);
 
 /// <param name="SubjectType"><c>user</c> or <c>group</c>.</param>
 /// <param name="Decision"><c>pending</c>, <c>keep</c> or <c>revoke</c>.</param>
@@ -734,6 +762,27 @@ public sealed record AccessReviewDto(AccessReviewSummaryDto Review, IReadOnlyLis
 
 /// <param name="RevokeUndecided">Completing the review also revokes what nobody confirmed.</param>
 public sealed record StartAccessReviewRequest(Guid ApplicationId, string? Name, DateTimeOffset? DueAtUtc, bool RevokeUndecided = false);
+
+public sealed record AccessReviewScheduleDto(
+    Guid ApplicationId,
+    string ApplicationName,
+    GroupReferenceDto Owner,
+    int IntervalDays,
+    int DueDays,
+    DateTimeOffset NextRunAtUtc);
+
+public sealed class SaveAccessReviewScheduleRequest
+{
+    public Guid OwnerGroupId { get; init; }
+
+    [Range(1, 365, ErrorMessage = "validation.reviews.days")]
+    public int IntervalDays { get; init; }
+
+    [Range(1, 365, ErrorMessage = "validation.reviews.days")]
+    public int DueDays { get; init; }
+
+    public DateTimeOffset? NextRunAtUtc { get; init; }
+}
 
 /// <param name="Decision"><c>keep</c>, <c>revoke</c> or <c>pending</c> (to undo).</param>
 public sealed record DecideAccessReviewItemRequest(string Decision, string? Note = null);

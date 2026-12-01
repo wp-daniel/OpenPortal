@@ -84,7 +84,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Creates an account.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersManage)]
     [HttpPost]
     [ProducesResponseType<UserSummaryDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -104,7 +104,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Updates an account's display name and role membership.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersManage)]
     [HttpPut("{userId:guid}")]
     [ProducesResponseType<UserSummaryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -123,7 +123,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Sets a new password and ends that account's existing sessions.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersCredentials)]
     [HttpPost("{userId:guid}/reset-password")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -142,7 +142,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>An account's open sessions and its recent sign-ins.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersSessions)]
     [HttpGet("{userId:guid}/sessions")]
     [ProducesResponseType<AccountSessionsDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -157,7 +157,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Ends one session of an account (a browser left signed in on a shared computer).</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersSessions)]
     [HttpDelete("{userId:guid}/sessions/{sessionId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -174,7 +174,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>The external accounts (Google, Microsoft) connected to an account.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersCredentials)]
     [HttpGet("{userId:guid}/external-logins")]
     [ProducesResponseType<IReadOnlyList<ExternalLoginDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -189,7 +189,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Disconnects an external account from an account (it was compromised), ending the sessions it opened.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersCredentials)]
     [HttpDelete("{userId:guid}/external-logins/{provider}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -206,7 +206,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Removes every passkey of an account that lost its devices, ending its sessions.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersMfa)]
     [HttpDelete("{userId:guid}/passkeys")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -227,7 +227,7 @@ public sealed class AdminUsersController : ControllerBase
     /// Changes the address an account signs in with (counted as confirmed: the administrator vouches for it). Both
     /// addresses are told and the account's sessions end.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersCredentials)]
     [HttpPut("{userId:guid}/email")]
     [ProducesResponseType<UserSummaryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -245,7 +245,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Turns two-factor authentication off for an account that lost its authenticator, ending its sessions.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersMfa)]
     [HttpDelete("{userId:guid}/two-factor")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -262,7 +262,7 @@ public sealed class AdminUsersController : ControllerBase
     /// <summary>
     /// Lets a self-registered account that waits for approval sign in, and tells its owner. To reject one, delete it.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpPost("{userId:guid}/approve")]
     [ProducesResponseType<UserSummaryDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -278,7 +278,7 @@ public sealed class AdminUsersController : ControllerBase
     /// Deletes an account, then what the Access module holds about it (group memberships, direct grants and
     /// tokens). Nobody can delete themselves; only an administrator can delete an administrator.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersDelete)]
     [HttpDelete("{userId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -317,7 +317,7 @@ public sealed class AdminUsersController : ControllerBase
     /// Downloads the accounts matching the filter (or the selected <c>ids</c>) as CSV, sorted by email, at most
     /// 10,000 rows. The administrator column is there only for administrators. Recorded in the audit log.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersExport)]
     [HttpGet("export")]
     [Produces("text/csv", "application/problem+json")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -342,7 +342,7 @@ public sealed class AdminUsersController : ControllerBase
     /// <c>|</c>), existing accounts are updated when <c>updateExisting</c> is true and skipped otherwise. With
     /// <c>dryRun</c> nothing is written: the answer says what would happen to each row.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpPost("import")]
     [RequestSizeLimit(UserCsv.MaxImportBytes + 64 * 1024)]
     [ProducesResponseType<UserImportResultDto>(StatusCodes.Status200OK)]
@@ -389,7 +389,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>The account's personal access tokens (never their value).</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersSessions)]
     [HttpGet("{userId:guid}/tokens")]
     [ProducesResponseType<IReadOnlyList<PersonalAccessTokenDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -401,7 +401,7 @@ public sealed class AdminUsersController : ControllerBase
     }
 
     /// <summary>Revokes one of the account's personal access tokens.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersSessions)]
     [HttpDelete("{userId:guid}/tokens/{tokenId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]

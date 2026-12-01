@@ -32,6 +32,18 @@ export function useAccessRefresh() {
   )
 }
 
+/** Refreshes the views that show the user's requests. */
+export function useRequestRefresh() {
+  const queryClient = useQueryClient()
+
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: requestKeys.catalog }),
+      queryClient.invalidateQueries({ queryKey: requestKeys.mine }),
+      queryClient.invalidateQueries({ queryKey: accessKeys.launchpad }),
+    ])
+}
+
 /** One URI per line in a textarea, as the list the API expects. */
 export function linesToList(value: string): string[] {
   return value

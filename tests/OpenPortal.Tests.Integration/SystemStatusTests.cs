@@ -1,4 +1,6 @@
 using System.Net;
+using OpenPortal.Access.Application.Notifications;
+using OpenPortal.Web.Authorization;
 
 namespace OpenPortal.Tests.Integration;
 
@@ -22,7 +24,7 @@ public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture
         status.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("name").GetString()).ShouldContain("database-identity");
         status.GetProperty("jobs").EnumerateArray().Select(job => job.GetProperty("name").GetString())
             .ShouldBe(
-                ["access.expiry", "audit.retention", "identity.session_retention", "notifications.digest", "notifications.retention", "privacy.account_deletion"],
+                ["access.expiry", "access.reviews", "audit.retention", "identity.session_retention", "notifications.digest", "notifications.retention", "privacy.account_deletion"],
                 ignoreOrder: true);
         status.GetProperty("outbox").GetProperty("failed").GetInt32().ShouldBeGreaterThanOrEqualTo(0);
 
@@ -32,9 +34,10 @@ public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture
     }
 
     [Fact]
-    public async Task A_job_runs_on_demand_and_its_run_is_recorded()
+    public async Task An_on_demand_job_run_remains_visible_in_a_new_host()
     {
-        var (admin, _) = await Scenario.AdminAsync(factory);
+        var (admin, user) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
 
         using (var run = await admin.PostAsync("/api/admin/system/jobs/audit.retention/run"))
         {
@@ -42,12 +45,58 @@ public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture
             result.GetProperty("succeeded").GetBoolean().ShouldBeTrue();
         }
 
-        var job = (await Scenario.GetJsonAsync(admin, "/api/admin/system")).GetProperty("jobs").EnumerateArray()
+        await using var restarted = factory.WithWebHostBuilder(_ => { });
+        using var nextAdmin = await Scenario.SignedInAsync(restarted, user);
+        var job = (await Scenario.GetJsonAsync(nextAdmin, "/api/admin/system")).GetProperty("jobs").EnumerateArray()
             .Single(entry => entry.GetProperty("name").GetString() == "audit.retention");
         job.GetProperty("runs").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
         job.GetProperty("lastSucceeded").GetBoolean().ShouldBeTrue();
 
         using var unknown = await admin.PostAsync("/api/admin/system/jobs/no.such.job/run");
         await Scenario.ExpectErrorAsync(unknown, HttpStatusCode.NotFound, "system.job_not_found");
+    }
+
+    [Fact]
+    public async Task Scheduled_reviews_and_expiry_reminders_run_once_and_record_their_history()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var owner = await factory.CreateUserAsync(Scenario.UniqueEmail("review-owner"), Scenario.Password);
+        var grantee = await factory.CreateUserAsync(Scenario.UniqueEmail("expiry-recipient"), Scenario.Password);
+        var owners = await Scenario.CreateGroupAsync(admin, owner.Id);
+        await Scenario.GrantPageAsync(admin, PortalPages.AccessReviews, owners);
+        var (application, _, _) = await Scenario.CreateApplicationAsync(admin);
+        using var grant = await admin.PutAsync($"/api/admin/access/applications/{application}/users/{grantee.Id}",
+            new { expiresAtUtc = DateTimeOffset.UtcNow.AddDays(3) });
+        grant.StatusCode.ShouldBe(HttpStatusCode.NoContent, await grant.Content.ReadAsStringAsync());
+
+        using var schedule = await admin.PutAsync($"/api/admin/access-reviews/schedules/{application}",
+            new { ownerGroupId = owners, intervalDays = 30, dueDays = 1, nextRunAtUtc = DateTimeOffset.UtcNow.AddHours(-1) });
+        schedule.StatusCode.ShouldBe(HttpStatusCode.OK, await schedule.Content.ReadAsStringAsync());
+
+        foreach (var name in new[] { "access.reviews", "access.expiry", "access.reviews", "access.expiry" })
+        {
+            using var run = await admin.PostAsync($"/api/admin/system/jobs/{name}/run");
+            (await Scenario.JsonAsync(run, HttpStatusCode.OK)).GetProperty("succeeded").GetBoolean().ShouldBeTrue();
+        }
+
+        var reviews = await Scenario.GetJsonAsync(admin, "/api/admin/access-reviews");
+        var review = reviews.EnumerateArray().Single(row => row.GetProperty("applicationId").GetGuid() == application);
+        review.GetProperty("isOverdue").GetBoolean().ShouldBeFalse();
+        var schedules = await Scenario.GetJsonAsync(admin, "/api/admin/access-reviews/schedules");
+        schedules.EnumerateArray().Single(row => row.GetProperty("applicationId").GetGuid() == application)
+            .GetProperty("nextRunAtUtc").GetDateTimeOffset().ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddDays(29));
+
+        using var reviewer = await Scenario.SignedInAsync(factory, owner);
+        var reviewNotices = await Scenario.NotificationTypesAsync(reviewer);
+        reviewNotices.Count(type => type == AccessNotificationTypes.ReviewStarted).ShouldBe(1);
+        reviewNotices.Count(type => type == AccessNotificationTypes.ReviewDue).ShouldBe(1);
+        using var recipient = await Scenario.SignedInAsync(factory, grantee);
+        (await Scenario.NotificationTypesAsync(recipient)).Count(type => type == AccessNotificationTypes.GrantExpiring).ShouldBe(1);
+
+        var status = await Scenario.GetJsonAsync(admin, "/api/admin/system");
+        var runs = status.GetProperty("recentJobRuns").EnumerateArray().Where(run =>
+            run.GetProperty("name").GetString() == "access.reviews" && run.GetProperty("succeeded").GetBoolean());
+        runs.Count().ShouldBeGreaterThanOrEqualTo(2);
     }
 }

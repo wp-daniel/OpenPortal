@@ -24,7 +24,7 @@ public sealed class AdminInvitationsController : ControllerBase
         _provisioning = provisioning;
     }
 
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpGet]
     [ProducesResponseType<PagedResult<InvitationDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
@@ -39,7 +39,7 @@ public sealed class AdminInvitationsController : ControllerBase
     /// Invites an address. The groups and organizations it promises must exist and be the caller's to give (the
     /// groups or organizations page). The answer carries the link, once.
     /// </summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpPost]
     [ProducesResponseType<InvitationIssuedDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -69,7 +69,7 @@ public sealed class AdminInvitationsController : ControllerBase
     }
 
     /// <summary>Issues a new link (the old one stops working), restarts its validity and emails it again.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpPost("{invitationId:guid}/resend")]
     [ProducesResponseType<InvitationIssuedDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -82,7 +82,7 @@ public sealed class AdminInvitationsController : ControllerBase
     }
 
     /// <summary>Withdraws an invitation; its link stops working.</summary>
-    [RequirePortalPage(PortalPages.Users)]
+    [RequirePortalPage(PortalPages.UsersInvite)]
     [HttpDelete("{invitationId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

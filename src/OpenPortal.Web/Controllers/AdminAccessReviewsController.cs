@@ -32,6 +32,25 @@ public sealed class AdminAccessReviewsController : ControllerBase
         Respond(await _reviews.ListAsync(cancellationToken).ConfigureAwait(false));
 
     [RequirePortalPage(PortalPages.AccessReviews)]
+    [HttpGet("schedules")]
+    public async Task<ActionResult<IReadOnlyList<AccessReviewScheduleDto>>> ListSchedulesAsync(CancellationToken cancellationToken) =>
+        Respond(await _reviews.ListSchedulesAsync(cancellationToken).ConfigureAwait(false));
+
+    [RequirePortalPage(PortalPages.AccessReviews)]
+    [HttpPut("schedules/{applicationId:guid}")]
+    public async Task<ActionResult<AccessReviewScheduleDto>> SaveScheduleAsync(
+        Guid applicationId, [FromBody] SaveAccessReviewScheduleRequest request, CancellationToken cancellationToken) =>
+        Respond(await _reviews.SaveScheduleAsync(applicationId, request, cancellationToken).ConfigureAwait(false));
+
+    [RequirePortalPage(PortalPages.AccessReviews)]
+    [HttpDelete("schedules/{applicationId:guid}")]
+    public async Task<IActionResult> DeleteScheduleAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var result = await _reviews.DeleteScheduleAsync(applicationId, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess ? NoContent() : ProblemResults.FromResult(HttpContext, result);
+    }
+
+    [RequirePortalPage(PortalPages.AccessReviews)]
     [HttpGet("{reviewId:guid}")]
     [ProducesResponseType<AccessReviewDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

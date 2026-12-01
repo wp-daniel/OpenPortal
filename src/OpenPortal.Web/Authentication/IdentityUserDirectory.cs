@@ -30,4 +30,7 @@ internal sealed class IdentityUserDirectory : IUserDirectory
         await _users.FindByEmailAsync(email, cancellationToken).ConfigureAwait(false) is { } user
             ? new DirectoryUser(user.Id, user.Email, user.DisplayName, user.EmailConfirmed)
             : null;
+
+    public Task<IReadOnlyList<Guid>> SearchIdsAsync(string search, CancellationToken cancellationToken) =>
+        _users.SearchIdsAsync(search, cancellationToken);
 }

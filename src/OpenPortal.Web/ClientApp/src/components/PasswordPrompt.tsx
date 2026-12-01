@@ -8,6 +8,7 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n/useI18n'
 import { reportFormError } from '@/lib/forms'
+import { isPasskeyCancelled } from '@/lib/webauthn'
 
 const WRONG_PASSWORD = new Set(['identity.password_incorrect', 'identity.current_password_incorrect'])
 
@@ -22,6 +23,7 @@ export function PasswordPrompt<T>({
   confirmLabel,
   destructive = false,
   failureMessage,
+  confirmWithPasskey,
   children,
   onConfirm,
   onDone,
@@ -32,6 +34,7 @@ export function PasswordPrompt<T>({
   confirmLabel: ReactNode
   destructive?: boolean
   failureMessage: string
+  confirmWithPasskey?: (() => Promise<T>) | undefined
   children?: ReactNode
   onConfirm: (password: string) => Promise<T>
   onDone: (result: T) => void | Promise<void>
@@ -42,10 +45,16 @@ export function PasswordPrompt<T>({
   const [error, setError] = useState<string | undefined>()
 
   const confirm = useMutation({
-    mutationFn: () => onConfirm(password),
+    mutationFn: (method: 'password' | 'passkey') => method === 'passkey' && confirmWithPasskey
+      ? confirmWithPasskey()
+      : onConfirm(password),
     meta: { handlesErrors: true },
     onSuccess: (result) => onDone(result),
-    onError: (failure) => {
+    onError: (failure, method) => {
+      if (method === 'passkey' && isPasskeyCancelled(failure)) {
+        return
+      }
+
       if (failure instanceof ApiError && WRONG_PASSWORD.has(failure.problem?.errorCode ?? '')) {
         setError(t('account.passwordIncorrect'))
         return
@@ -64,7 +73,7 @@ export function PasswordPrompt<T>({
     }
 
     setError(undefined)
-    confirm.mutate()
+    confirm.mutate('password')
   }
 
   return (
@@ -90,8 +99,21 @@ export function PasswordPrompt<T>({
         <Button variant="outline" onClick={onCancel}>
           {t('common.cancel')}
         </Button>
+        {confirmWithPasskey && (
+          <Button
+            variant={destructive ? 'destructive' : 'outline'}
+            disabled={confirm.isPending}
+            onClick={() => {
+              setError(undefined)
+              confirm.mutate('passkey')
+            }}
+          >
+            {confirm.isPending && confirm.variables === 'passkey' && <Loader2 className="animate-spin" />}
+            {t('privacy.confirmPasskey')}
+          </Button>
+        )}
         <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={confirm.isPending}>
-          {confirm.isPending && <Loader2 className="animate-spin" />}
+          {confirm.isPending && confirm.variables === 'password' && <Loader2 className="animate-spin" />}
           {confirmLabel}
         </Button>
       </DialogFooter>

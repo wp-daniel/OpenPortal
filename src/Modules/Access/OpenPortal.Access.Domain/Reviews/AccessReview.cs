@@ -63,6 +63,8 @@ public sealed class AccessReview
 
     public DateTimeOffset? DueAtUtc { get; private set; }
 
+    public DateTimeOffset? ReminderSentAtUtc { get; private set; }
+
     public DateTimeOffset? ClosedAtUtc { get; private set; }
 
     public Guid? ClosedById { get; private set; }
@@ -256,4 +258,7 @@ public static class AccessReviewErrors
     public static Error NoteTooLong { get; } = Error.Validation(Prefix + "note_too_long", $"A note is at most {AccessReview.NoteMaxLength} characters.");
 
     public static Error Forbidden { get; } = Error.Forbidden(Prefix + "forbidden", "Reviewing access takes an administrator account or the access reviews page.");
+
+    public static Error ScheduleDaysInvalid { get; } =
+        Error.Validation(Prefix + "schedule_days_invalid", "Choose between 1 and 365 days.");
 }

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { Building2, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { notify } from '@/hooks/useToast'
 import { formatDate, formatRelative } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
+import { useRequestRefresh } from '@/lib/access'
 import { describeError } from '@/lib/errors'
 
 export function MyEffectiveAccessSection() {
@@ -40,7 +41,7 @@ export function MyEffectiveAccessSection() {
         </ul>
       )}
       <Button asChild size="sm" variant="outline" className="mt-3">
-        <Link to="/dashboard">{t('access.effective.catalog')}</Link>
+        <Link to="/">{t('access.effective.catalog')}</Link>
       </Button>
     </Section>
   )
@@ -100,7 +101,7 @@ const statusVariant: Record<AccessRequestStatus, 'success' | 'warning' | 'second
 /** The signed-in user's access requests and how each ended; a waiting one can be withdrawn. */
 export function MyAccessRequestsSection() {
   const { t } = useI18n()
-  const queryClient = useQueryClient()
+  const refresh = useRequestRefresh()
 
   const requests = useQuery({
     queryKey: requestKeys.mine,
@@ -111,10 +112,7 @@ export function MyAccessRequestsSection() {
     mutationFn: (id: string) => myAccessRequestsApi.cancel(id),
     onSuccess: async () => {
       notify.success(t('requests.cancelled'))
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: requestKeys.mine }),
-        queryClient.invalidateQueries({ queryKey: requestKeys.catalog }),
-      ])
+      await refresh()
     },
   })
 
@@ -131,6 +129,7 @@ export function MyAccessRequestsSection() {
               <div className="grid min-w-0 gap-0.5">
                 <span className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-medium">{request.applicationName}</span>
+                  {request.renewalOfExpiresAtUtc && <Badge variant="outline">{t('requests.renewal')}</Badge>}
                   <Badge variant={statusVariant[request.status]}>{t(`requests.status.${request.status}`)}</Badge>
                 </span>
                 <span className="text-muted-foreground text-xs" title={formatDate(request.createdAtUtc, { dateStyle: 'full', timeStyle: 'short' })}>

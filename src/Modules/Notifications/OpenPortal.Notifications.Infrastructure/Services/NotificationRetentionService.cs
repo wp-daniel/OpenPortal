@@ -55,6 +55,10 @@ internal sealed partial class NotificationRetentionService : BackgroundService
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
 
+        var jobHistoryBefore = now.AddDays(-30);
+        await db.JobRuns.Where(run => run.StartedAtUtc < jobHistoryBefore)
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+
         if (options.ReadRetentionDays > 0)
         {
             var readBefore = now.AddDays(-options.ReadRetentionDays);

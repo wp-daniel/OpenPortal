@@ -159,9 +159,9 @@ public sealed class InvitationTests : IClassFixture<OpenPortalFactory>, IAsyncDi
             await Scenario.ExpectErrorAsync(taken, HttpStatusCode.Conflict, "identity.duplicate_email");
         }
 
-        // A holder of the users page alone may invite, but not into groups.
+        // A holder of the invitations permission needs separate authority to assign groups.
         var hr = await _factory.CreateUserAsync(Scenario.UniqueEmail("hr"), Scenario.Password);
-        await Scenario.GrantPageAsync(admin, PortalPages.Users, await Scenario.CreateGroupAsync(admin, hr.Id));
+        await Scenario.GrantPageAsync(admin, PortalPages.UsersInvite, await Scenario.CreateGroupAsync(admin, hr.Id));
         var groupId = await Scenario.CreateGroupAsync(admin);
 
         using var client = await Scenario.SignedInAsync(_host, hr);

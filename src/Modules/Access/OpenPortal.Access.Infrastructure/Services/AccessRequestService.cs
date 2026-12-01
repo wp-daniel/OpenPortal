@@ -15,8 +15,7 @@ using OpenPortal.SharedKernel.Time;
 namespace OpenPortal.Access.Infrastructure.Services;
 
 /// <summary>
-/// Users asking for applications and reviewers deciding. Approving creates an ordinary user grant through
-/// <see cref="UserGrantOperations"/>, so a granted request is withdrawn like any other grant.
+/// Users asking for applications or renewals and reviewers deciding. Approval uses ordinary personal grants.
 /// </summary>
 internal sealed class AccessRequestService : IAccessRequestService
 {
@@ -94,7 +93,7 @@ internal sealed class AccessRequestService : IAccessRequestService
                 application.ClientId,
                 application.DisplayName,
                 application.Description,
-                latest.TryGetValue(application.Id, out var request) ? ToMine(request, application.DisplayName) : null))
+                latest.TryGetValue(application.Id, out var request) ? request.ToMine(application.DisplayName) : null))
             .ToList();
 
         return Result<IReadOnlyList<RequestableApplicationDto>>.Success(catalog);
@@ -116,7 +115,7 @@ internal sealed class AccessRequestService : IAccessRequestService
 
         IReadOnlyList<MyAccessRequestDto> mine = rows
             .OrderByDescending(row => row.request.CreatedAtUtc)
-            .Select(row => ToMine(row.request, row.DisplayName))
+            .Select(row => row.request.ToMine(row.DisplayName))
             .ToList();
 
         return Result<IReadOnlyList<MyAccessRequestDto>>.Success(mine);
@@ -145,32 +144,53 @@ internal sealed class AccessRequestService : IAccessRequestService
                     : AccessErrors.RequestsNotAccepted);
         }
 
-        if (await _access.HasGrantAsync(application.Id, userId, cancellationToken).ConfigureAwait(false))
+        var now = _clock.UtcNow;
+        DateTimeOffset? originalEnd = null;
+        if (request.Renewal)
+        {
+            originalEnd = await _db.UserGrants.AsNoTracking()
+                .Where(grant => grant.ApplicationId == application.Id && grant.UserId == userId && grant.ExpiresAtUtc > now)
+                .Select(grant => grant.ExpiresAtUtc)
+                .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+            if (originalEnd is null)
+            {
+                return Result<MyAccessRequestDto>.Failure(AccessErrors.RenewalUnavailable);
+            }
+        }
+        else if (await _access.HasGrantAsync(application.Id, userId, cancellationToken).ConfigureAwait(false))
         {
             return Result<MyAccessRequestDto>.Failure(AccessErrors.AlreadyHasAccess);
         }
 
-        var pending = await _db.AccessRequests
-            .AnyAsync(
-                candidate => candidate.UserId == userId
-                    && candidate.ApplicationId == application.Id
-                    && candidate.Status == AccessRequestStatus.Pending,
-                cancellationToken)
-            .ConfigureAwait(false);
+        var pending = _db.AccessRequests.Where(candidate => candidate.UserId == userId
+            && candidate.ApplicationId == application.Id && candidate.Status == AccessRequestStatus.Pending);
 
-        if (pending)
+        if (await pending.AnyAsync(cancellationToken).ConfigureAwait(false))
         {
             return Result<MyAccessRequestDto>.Failure(AccessErrors.RequestAlreadyPending);
         }
 
-        var submitted = AccessRequest.Submit(Guid.NewGuid(), application.Id, userId, request.Reason, _clock.UtcNow);
+        var submitted = AccessRequest.Submit(Guid.NewGuid(), application.Id, userId, request.Reason, now, originalEnd);
         if (submitted.IsFailure)
         {
             return Result<MyAccessRequestDto>.Failure(submitted.Error);
         }
 
         _db.AccessRequests.Add(submitted.Value);
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException)
+        {
+            _db.Entry(submitted.Value).State = EntityState.Detached;
+            if (await pending.AnyAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return Result<MyAccessRequestDto>.Failure(AccessErrors.RequestAlreadyPending);
+            }
+
+            throw;
+        }
 
         var directory = await _directory.FindAsync([userId], cancellationToken).ConfigureAwait(false);
         var requesterName = directory.TryGetValue(userId, out var requester) ? requester.DisplayName : null;
@@ -179,7 +199,9 @@ internal sealed class AccessRequestService : IAccessRequestService
                 AuditEvent.Succeeded(
                     AccessAuditActions.RequestSubmitted,
                     application.ToAuditSubject(),
-                    AccessAudit.Details(("reason", submitted.Value.Reason))),
+                    AccessAudit.Details(
+                        ("reason", submitted.Value.Reason),
+                        ("renewalOfExpiresAtUtc", originalEnd?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)))),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -199,7 +221,7 @@ internal sealed class AccessRequestService : IAccessRequestService
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return Result<MyAccessRequestDto>.Success(ToMine(submitted.Value, application.DisplayName));
+        return Result<MyAccessRequestDto>.Success(submitted.Value.ToMine(application.DisplayName));
     }
 
     public async Task<Result> CancelAsync(Guid requestId, CancellationToken cancellationToken)
@@ -283,6 +305,16 @@ internal sealed class AccessRequestService : IAccessRequestService
             requests = requests.Where(request => request.Status == status);
         }
 
+        if (query.Search?.Trim() is { Length: > 0 } search)
+        {
+            var term = search.ToUpperInvariant();
+            var users = await _directory.SearchIdsAsync(search, cancellationToken).ConfigureAwait(false);
+            var apps = _db.Applications.Where(app => app.DisplayName.ToUpper().Contains(term) || app.ClientId.ToUpper().Contains(term));
+            requests = requests.Where(request => users.Contains(request.UserId)
+                || (request.Reason != null && request.Reason.ToUpper().Contains(term))
+                || apps.Any(app => app.Id == request.ApplicationId));
+        }
+
         var totalCount = await requests.CountAsync(cancellationToken).ConfigureAwait(false);
         // The waiting ones alone are a queue, the longest-waiting at the top; a mixed list shows them first and
         // everything else newest first.
@@ -325,39 +357,67 @@ internal sealed class AccessRequestService : IAccessRequestService
         }
 
         var roles = UserGrantOperations.NormaliseRoles(review.Roles) ?? [];
-        var approved = request.Approve(reviewerId, roles, review.Note, _clock.UtcNow, review.ExpiresAtUtc);
-        if (approved.IsFailure)
-        {
-            return Result<AccessRequestDto>.Failure(approved.Error);
-        }
-
-        Result<UserGrantOperations.StagedGrant?> staged;
+        var now = _clock.UtcNow;
+        UserGrantOperations.StagedGrant? change = null;
         await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            // Claim the pending decision before touching the grant. The status check in the UPDATE prevents
-            // concurrent approval, rejection or withdrawal from leaving behind a grant or a second decision.
+            if (request.RenewalOfExpiresAtUtc is { } originalEnd)
+            {
+                if (originalEnd <= now)
+                {
+                    return Result<AccessRequestDto>.Failure(AccessErrors.RenewalUnavailable);
+                }
+
+                if (review.ExpiresAtUtc is not { } newEnd || newEnd <= originalEnd)
+                {
+                    return Result<AccessRequestDto>.Failure(AccessErrors.RenewalExpiryInvalid);
+                }
+
+                var renewed = await _grants.RenewExpiryAsync(
+                        application.Id, request.UserId, request.CreatedAtUtc, originalEnd, newEnd.ToUniversalTime(), cancellationToken)
+                    .ConfigureAwait(false);
+                if (renewed.IsFailure)
+                {
+                    return Result<AccessRequestDto>.Failure(renewed.Error);
+                }
+
+                roles = renewed.Value;
+            }
+
+            var approved = request.Approve(reviewerId, roles, review.Note, now, review.ExpiresAtUtc);
+            if (approved.IsFailure)
+            {
+                return Result<AccessRequestDto>.Failure(approved.Error);
+            }
+
+            // The status check prevents races with rejection or withdrawal. The transaction also rolls back
+            // any expiry update made by a renewal if the decision cannot be saved.
             var saved = await SaveDecisionAsync(cancellationToken).ConfigureAwait(false);
             if (saved.IsFailure)
             {
                 return Result<AccessRequestDto>.Failure(saved.Error);
             }
 
-            staged = await _grants.StageGrantAsync(
-                application, request.UserId, roles, new ExpiryChange(request.GrantedUntilUtc), cancellationToken).ConfigureAwait(false);
-            if (staged.IsFailure)
+            if (request.RenewalOfExpiresAtUtc is null)
             {
-                return Result<AccessRequestDto>.Failure(staged.Error);
+                var staged = await _grants.StageGrantAsync(
+                    application, request.UserId, roles, new ExpiryChange(request.GrantedUntilUtc), cancellationToken).ConfigureAwait(false);
+                if (staged.IsFailure)
+                {
+                    return Result<AccessRequestDto>.Failure(staged.Error);
+                }
+
+                change = staged.Value;
+                await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        if (staged.Value is { } change)
+        if (change is not null)
         {
             await _grants.RecordGrantAsync(application, request.UserId, change, notifyUser: false, cancellationToken).ConfigureAwait(false);
         }
-
 
         await RecordDecisionAsync(AccessAuditActions.RequestApproved, AccessNotificationTypes.RequestApproved, request, application, cancellationToken)
             .ConfigureAwait(false);
@@ -482,6 +542,7 @@ internal sealed class AccessRequestService : IAccessRequestService
                         ("clientId", application.ClientId),
                         ("roles", request.GrantedRoles.Count > 0 ? AccessAudit.JoinRoles(request.GrantedRoles) : null),
                         ("expiresAtUtc", request.GrantedUntilUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
+                        ("renewalOfExpiresAtUtc", request.RenewalOfExpiresAtUtc?.ToString("O", System.Globalization.CultureInfo.InvariantCulture)),
                         ("note", request.DecisionNote))),
                 cancellationToken)
             .ConfigureAwait(false);
@@ -534,7 +595,7 @@ internal sealed class AccessRequestService : IAccessRequestService
                 application.ToReference(),
                 resolve(request.UserId),
                 request.Reason,
-                ToContract(request.Status),
+                request.Status.ToContract(),
                 request.CreatedAtUtc,
                 request.DecidedAtUtc,
                 request.DecidedByUserId is Guid reviewer ? resolve(reviewer) : null,
@@ -544,31 +605,12 @@ internal sealed class AccessRequestService : IAccessRequestService
 
                 // Only worth the lookups while the decision is still to be made.
                 request.IsPending && await _access.HasGrantAsync(application.Id, request.UserId, cancellationToken).ConfigureAwait(false),
-                request.GrantedUntilUtc));
+                request.GrantedUntilUtc,
+                request.RenewalOfExpiresAtUtc));
         }
 
         return result;
     }
-
-    private static MyAccessRequestDto ToMine(AccessRequest request, string applicationName) => new(
-        request.Id,
-        request.ApplicationId,
-        applicationName,
-        request.Reason,
-        ToContract(request.Status),
-        request.CreatedAtUtc,
-        request.DecidedAtUtc,
-        request.DecisionNote,
-        request.GrantedUntilUtc);
-
-    private static string ToContract(AccessRequestStatus status) => status switch
-    {
-        AccessRequestStatus.Pending => AccessRequestStatuses.Pending,
-        AccessRequestStatus.Approved => AccessRequestStatuses.Approved,
-        AccessRequestStatus.Rejected => AccessRequestStatuses.Rejected,
-        AccessRequestStatus.Cancelled => AccessRequestStatuses.Cancelled,
-        _ => throw new ArgumentOutOfRangeException(nameof(status), status, null),
-    };
 
     private static AccessRequestStatus? ParseStatus(string? status) => status?.Trim().ToLowerInvariant() switch
     {

@@ -166,7 +166,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         ArgumentNullException.ThrowIfNull(filter);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxRows);
 
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ExchangeUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ExportUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<IReadOnlyList<UserSummaryDto>>.Failure(guard.Error);
@@ -202,7 +202,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result> RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageSessions, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;
@@ -245,7 +245,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result<UserSummaryDto>> GetUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ReadUserDetails, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<UserSummaryDto>.Failure(guard.Error);
@@ -450,7 +450,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         ResetPasswordRequest request,
         CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageCredentials, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result.Failure(guard.Error);
@@ -497,7 +497,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result> ResetTwoFactorAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ResetMfa, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;
@@ -537,7 +537,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result<UserSummaryDto>> ApproveRegistrationAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<UserSummaryDto>.Failure(guard.Error);
@@ -590,7 +590,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result> DeleteUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.DeleteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;
@@ -619,7 +619,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
     public async Task<Result<UserSummaryDto>> ChangeEmailAsync(Guid userId, ChangeUserEmailRequest request, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageCredentials, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<UserSummaryDto>.Failure(guard.Error);

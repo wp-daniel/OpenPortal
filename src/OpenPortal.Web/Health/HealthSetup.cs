@@ -6,6 +6,7 @@ using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.Audit.Infrastructure.Persistence;
 using OpenPortal.Identity.Infrastructure.Persistence;
 using OpenPortal.Notifications.Infrastructure.Persistence;
+using OpenPortal.Web.Operations;
 
 namespace OpenPortal.Web.Health;
 
@@ -34,7 +35,8 @@ public static class HealthSetup
             .AddCheck<DatabaseHealthCheck<AccessDbContext>>("database-access", tags: [ReadyTag])
             .AddCheck<DatabaseHealthCheck<AuditDbContext>>("database-audit", tags: [ReadyTag])
             .AddCheck<DatabaseHealthCheck<NotificationsDbContext>>("database-notifications", tags: [ReadyTag])
-            .AddCheck<OutboxHealthCheck>("delivery-queue", tags: [ReadyTag]);
+            .AddCheck<OutboxHealthCheck>("delivery-queue", tags: [ReadyTag])
+            .AddCheck<BackgroundJobHealthCheck>("background-jobs", tags: [ReadyTag]);
 
         return services;
     }
@@ -77,6 +79,24 @@ public static class HealthSetup
         };
 
         return context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonSerializerOptions.Web));
+    }
+}
+
+internal sealed class BackgroundJobHealthCheck(IServiceScopeFactory scopes) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var jobs = await scope.ServiceProvider.GetRequiredService<OperationalJobs>().ListAsync(cancellationToken).ConfigureAwait(false);
+            var count = jobs.Count(job => job.IsOverdue || job.LastSucceeded == false);
+            return count == 0 ? HealthCheckResult.Healthy() : HealthCheckResult.Degraded($"{count} background job(s) are late or failed.");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return HealthCheckResult.Degraded("Background job history is unavailable.");
+        }
     }
 }
 

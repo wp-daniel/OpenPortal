@@ -14,12 +14,22 @@ public sealed class UpdatePrivacySettingsRequest
     public int DeletionGraceDays { get; init; }
 }
 
-/// <summary>The caller's password, asked again before an operation on the whole account.</summary>
-public sealed class PasswordConfirmationRequest
+/// <summary>A fresh password or passkey proof for an operation on the whole account.</summary>
+public sealed class PasswordConfirmationRequest : IValidatableObject
 {
-    [Required(AllowEmptyStrings = false, ErrorMessage = "validation.password.required")]
     [StringLength(256, ErrorMessage = "validation.password.max")]
-    public string Password { get; init; } = string.Empty;
+    public string? Password { get; init; }
+
+    [StringLength(65536, ErrorMessage = "validation.passkey.required")]
+    public string? PasskeyCredential { get; init; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (string.IsNullOrEmpty(Password) && string.IsNullOrEmpty(PasskeyCredential))
+        {
+            yield return new ValidationResult("validation.password.required", [nameof(Password)]);
+        }
+    }
 }
 
 /// <summary>A deletion the account holder asked for, and when it happens.</summary>

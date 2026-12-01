@@ -1,12 +1,12 @@
 import { api, withQuery } from './client'
 import type {
   AccessTree,
+  ApplicationCatalogItem,
   ApplicationSecret,
   ApplicationSummary,
   CreateApplicationRequest,
   GroupDetail,
   GroupSummary,
-  LaunchpadItem,
   PagePermissionMatrix,
   SaveGroupRequest,
   UpdateApplicationRequest,
@@ -112,7 +112,7 @@ export const pagePermissionsApi = {
 
 /** The signed-in user's own applications. */
 export const launchpadApi = {
-  list: (signal?: AbortSignal) => api.get<LaunchpadItem[]>('/api/account/applications', signal),
+  catalog: (signal?: AbortSignal) => api.get<ApplicationCatalogItem[]>('/api/account/applications/catalog', signal),
 }
 
 /** Query keys, shared so a change in one page refreshes the others. */

@@ -1,8 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, FileText, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { accountApi } from '@/api/auth'
+import { accountApi, PASSKEYS_KEY } from '@/api/auth'
 import { PasswordPrompt } from '@/components/PasswordPrompt'
 import { Section } from '@/components/Section'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -13,10 +13,11 @@ import { notify } from '@/hooks/useToast'
 import { formatDate } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 import { saveFile } from '@/lib/download'
+import { getPasskey, passkeysSupported } from '@/lib/webauthn'
 
 /**
  * The account holder's privacy rights: download a copy of their data, read the documents in force, and ask for the
- * account to be deleted (when the portal allows it). Both operations ask for the password again.
+ * account to be deleted (when the portal allows it). Both operations require a fresh identity proof.
  */
 export function PrivacySection() {
   const { t } = useI18n()
@@ -24,6 +25,14 @@ export function PrivacySection() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [dialog, setDialog] = useState<'export' | 'delete' | null>(null)
+
+  const passkeys = useQuery({
+    queryKey: PASSKEYS_KEY,
+    queryFn: ({ signal }) => accountApi.passkeys(signal),
+    enabled: session.registration.passkeys && passkeysSupported(),
+  })
+  const canConfirmWithPasskey = session.registration.passkeys && passkeysSupported() && !!passkeys.data?.length
+  const passkeyProof = async () => ({ passkeyCredential: await getPasskey(await accountApi.privacyPasskeyOptions()) })
 
   return (
     <>
@@ -69,7 +78,8 @@ export function PrivacySection() {
               description={t('privacy.export.confirm')}
               confirmLabel={t('privacy.export.action')}
               failureMessage={t('privacy.export.failed')}
-              onConfirm={(password) => accountApi.exportData(password)}
+              onConfirm={(password) => accountApi.exportData({ password })}
+              confirmWithPasskey={canConfirmWithPasskey ? async () => accountApi.exportData(await passkeyProof()) : undefined}
               onDone={(file) => {
                 saveFile(file)
                 setDialog(null)
@@ -85,7 +95,8 @@ export function PrivacySection() {
               confirmLabel={t('privacy.delete.action')}
               destructive
               failureMessage={t('privacy.delete.failed')}
-              onConfirm={(password) => accountApi.requestDeletion(password)}
+              onConfirm={(password) => accountApi.requestDeletion({ password })}
+              confirmWithPasskey={canConfirmWithPasskey ? async () => accountApi.requestDeletion(await passkeyProof()) : undefined}
               onDone={(deletion) => {
                 // The server signed the account out: start over at the sign-in page.
                 queryClient.clear()

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { accessKeys, applicationsApi } from '@/api/access'
 import { reviewKeys, reviewsApi, type AccessReview, type AccessReviewDecision, type AccessReviewStatus } from '@/api/reviews'
+import { AccessReviewSchedules } from '@/components/access/AccessReviewSchedules'
 import { FormField } from '@/components/FormField'
 import { PageHeader } from '@/components/PageHeader'
 import { Section } from '@/components/Section'
@@ -53,7 +54,9 @@ export function AdminAccessReviewsPage() {
 function ReviewList() {
   const { t } = useI18n()
   const [starting, setStarting] = useState(false)
+  const [overdueOnly, setOverdueOnly] = useState(false)
   const reviews = useQuery({ queryKey: reviewKeys.all, queryFn: ({ signal }) => reviewsApi.list(signal) })
+  const visible = reviews.data?.filter((review) => !overdueOnly || review.isOverdue) ?? []
 
   return (
     <div className="space-y-6">
@@ -69,10 +72,14 @@ function ReviewList() {
       />
 
       <Section>
+        <div className="mb-4 flex items-center gap-2">
+          <Checkbox id="reviews-overdue" checked={overdueOnly} onCheckedChange={(checked) => setOverdueOnly(checked === true)} />
+          <Label htmlFor="reviews-overdue">{t('reviews.onlyOverdue')}</Label>
+        </div>
         {reviews.isPending && <LoadingState />}
         {reviews.isError && <ErrorPanel message={describeError(reviews.error)} traceId={traceIdOf(reviews.error)} onRetry={() => void reviews.refetch()} />}
-        {reviews.data && reviews.data.length === 0 && <EmptyState title={t('reviews.empty')} description={t('reviews.emptyDescription')} />}
-        {reviews.data && reviews.data.length > 0 && (
+        {reviews.data && visible.length === 0 && <EmptyState title={t('reviews.empty')} description={t(overdueOnly ? 'table.noResults' : 'reviews.emptyDescription')} />}
+        {visible.length > 0 && (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -85,7 +92,7 @@ function ReviewList() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {reviews.data.map((review) => (
+                {visible.map((review) => (
                   <TableRow key={review.id}>
                     <TableCell>
                       <Link to={`/admin/access-reviews/${review.id}`} className="font-medium underline-offset-2 hover:underline">
@@ -94,7 +101,9 @@ function ReviewList() {
                     </TableCell>
                     <TableCell>{review.applicationName}</TableCell>
                     <TableCell>
-                      <Badge variant={STATUS_VARIANT[review.status]}>{t(`reviews.status.${review.status}`)}</Badge>
+                      <Badge variant={review.isOverdue ? 'destructive' : STATUS_VARIANT[review.status]}>
+                        {t(review.isOverdue ? 'reviews.overdue' : `reviews.status.${review.status}`)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {review.decidedCount}/{review.itemCount}
@@ -107,6 +116,8 @@ function ReviewList() {
           </div>
         )}
       </Section>
+
+      <AccessReviewSchedules />
 
       <Dialog open={starting} onOpenChange={setStarting}>
         <DialogContent>{starting && <StartReviewForm onDone={() => setStarting(false)} />}</DialogContent>

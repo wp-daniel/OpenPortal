@@ -20,7 +20,8 @@ internal sealed class HostNotificationContext : INotificationContext
         [AccessNotificationRoles.RequestReviewers] = [PortalPages.AccessRequests],
         [AccessNotificationRoles.ApplicationReviewers] = [PortalPages.Applications],
         [AccessNotificationRoles.AccessReviewers] = [PortalPages.AccessReviews],
-        [IdentityNotificationRoles.UserReviewers] = [PortalPages.Users],
+        [IdentityNotificationRoles.UserReviewers] = [PortalPages.UsersInvite],
+        [IdentityNotificationRoles.DeletionReviewers] = [PortalPages.UsersDelete],
     };
 
     private readonly ICurrentUser _currentUser;

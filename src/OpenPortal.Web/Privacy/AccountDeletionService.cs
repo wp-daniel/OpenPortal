@@ -39,6 +39,11 @@ public sealed partial class AccountDeletionService : BackgroundService
         var erasure = scope.ServiceProvider.GetRequiredService<IAccountErasure>();
         var eraser = scope.ServiceProvider.GetRequiredService<AccountEraser>();
 
+        foreach (var userId in await erasure.PendingCleanupAsync(cancellationToken).ConfigureAwait(false))
+        {
+            await eraser.FinishCleanupAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
+
         var deleted = 0;
         foreach (var userId in await erasure.DueForDeletionAsync(_clock.UtcNow, cancellationToken).ConfigureAwait(false))
         {

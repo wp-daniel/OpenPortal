@@ -206,6 +206,12 @@ public static class AccessErrors
     public static Error AlreadyHasAccess { get; } =
         Error.Conflict(Prefix + "already_has_access", "You can already open this application.");
 
+    public static Error RenewalUnavailable { get; } =
+        Error.Conflict(Prefix + "renewal_unavailable", "The original temporary personal grant is unavailable, has changed, or has expired.");
+
+    public static Error RenewalExpiryInvalid { get; } =
+        Error.Validation(Prefix + "renewal_expiry_invalid", "Choose an end date later than the current grant's end date.");
+
     public static Error RequestAlreadyPending { get; } =
         Error.Conflict(Prefix + "request_already_pending", "A request for this application is already waiting for a decision.");
 

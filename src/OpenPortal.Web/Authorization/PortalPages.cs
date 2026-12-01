@@ -21,6 +21,14 @@ namespace OpenPortal.Web.Authorization;
 public static class PortalPages
 {
     public const string Users = "users";
+    public const string UsersManage = "users.manage";
+    public const string UsersInvite = "users.invite";
+    public const string UsersSessions = "users.sessions";
+    public const string UsersCredentials = "users.credentials";
+    public const string UsersMfa = "users.mfa";
+    public const string UsersExport = "users.export";
+    public const string UsersDelete = "users.delete";
+    public const string UsersAccess = "users.access";
     public const string Groups = "groups";
     public const string Access = "access";
     public const string AccessRequests = "access-requests";
@@ -36,6 +44,14 @@ public static class PortalPages
     public static IReadOnlyList<PortalPageDto> All { get; } =
     [
         new(Users, "nav.users", "nav.identity"),
+        new(UsersManage, "users.permissions.manage", "users.permissions.area"),
+        new(UsersInvite, "users.permissions.invite", "users.permissions.area"),
+        new(UsersSessions, "users.permissions.sessions", "users.permissions.area"),
+        new(UsersCredentials, "users.permissions.credentials", "users.permissions.area"),
+        new(UsersMfa, "users.permissions.mfa", "users.permissions.area"),
+        new(UsersExport, "users.permissions.export", "users.permissions.area"),
+        new(UsersDelete, "users.permissions.delete", "users.permissions.area"),
+        new(UsersAccess, "users.permissions.access", "users.permissions.area"),
         new(Groups, "nav.groups", "nav.identity"),
         new(Access, "nav.access", "nav.identity"),
         new(AccessRequests, "nav.accessRequests", "nav.identity"),
@@ -47,6 +63,12 @@ public static class PortalPages
         new(Legal, "nav.legal", "nav.security"),
         new(Announcements, "nav.announcements", "nav.communication"),
     ];
+
+    private static readonly HashSet<string> UserActions =
+        [UsersManage, UsersInvite, UsersSessions, UsersCredentials, UsersMfa, UsersExport, UsersDelete, UsersAccess];
+
+    internal static IReadOnlyList<string> IncludeUserRead(IReadOnlyList<string> pages) =>
+        pages.Contains(Users, StringComparer.Ordinal) || !pages.Any(UserActions.Contains) ? pages : [.. pages, Users];
 }
 
 /// <summary>Serves <see cref="PortalPages.All"/> to the Access module, which stores grants against the keys.</summary>

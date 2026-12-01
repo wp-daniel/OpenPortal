@@ -63,7 +63,9 @@ public static class AccessModuleServiceCollectionExtensions
         services.AddDataProtection();
         services.AddSingleton<WebhookSecretProtector>();
         services.AddScoped<IWebhookDirectory, WebhookDirectory>();
-        services.AddScoped<IAccessReviewService, AccessReviewService>();
+        services.AddScoped<AccessReviewService>();
+        services.AddScoped<IAccessReviewService>(provider => provider.GetRequiredService<AccessReviewService>());
+        services.AddHostedService<AccessReviewSweep>();
         services.AddScoped<UserGrantOperations>();
         services.AddScoped<IApplicationApiService, ApplicationApiService>();
         services.AddScoped<IApplicationRegistryService, ApplicationRegistryService>();

@@ -18,27 +18,24 @@ internal sealed class AccessUserMaintenance : IAccessUserMaintenance
 
     public async Task ForgetUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        _db.UserGrants.RemoveRange(await _db.UserGrants
+        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await _db.UserGrants
             .Where(grant => grant.UserId == userId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false));
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-        _db.GroupMembers.RemoveRange(await _db.GroupMembers
+        await _db.GroupMembers
             .Where(member => member.UserId == userId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false));
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-        _db.AccessRequests.RemoveRange(await _db.AccessRequests
+        await _db.AccessRequests
             .Where(request => request.UserId == userId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false));
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-        _db.OrganizationMembers.RemoveRange(await _db.OrganizationMembers
+        await _db.OrganizationMembers
             .Where(member => member.UserId == userId)
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false));
+            .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
 
         // Nothing grants the account anything any more; its tokens go in every application at once.
         await RevokeTokensAsync(userId, cancellationToken).ConfigureAwait(false);

@@ -25,6 +25,8 @@ public sealed class NotificationsDbContext : DbContext
 
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
 
+    public DbSet<JobRun> JobRuns => Set<JobRun>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -34,6 +36,20 @@ public sealed class NotificationsDbContext : DbContext
         SqliteDateTimeOffsetCompatibility.ApplyIfSqlite(modelBuilder, Database.ProviderName);
 
         base.OnModelCreating(modelBuilder);
+    }
+}
+
+internal sealed class JobRunConfiguration : IEntityTypeConfiguration<JobRun>
+{
+    public void Configure(EntityTypeBuilder<JobRun> builder)
+    {
+        builder.ToTable("JobRuns");
+        builder.HasKey(run => run.Id);
+        builder.Property(run => run.Name).HasMaxLength(120);
+        builder.Property(run => run.Instance).HasMaxLength(120);
+        builder.Property(run => run.Error).HasMaxLength(160);
+        builder.HasIndex(run => run.StartedAtUtc);
+        builder.HasIndex(run => new { run.Name, run.StartedAtUtc });
     }
 }
 

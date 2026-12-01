@@ -9,8 +9,11 @@ namespace OpenPortal.Identity.Application.Abstractions;
 /// </summary>
 public interface IAccountPrivacyService
 {
-    /// <summary>Checks the caller's password (400 <c>identity.password_incorrect</c> when wrong); a failure is audited.</summary>
-    Task<Result> ConfirmPasswordAsync(string password, string action, CancellationToken cancellationToken);
+    /// <summary>Issues a one-use WebAuthn challenge for the current account.</summary>
+    Task<Result<string>> PasskeyOptionsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Confirms the caller's identity with a password or a fresh passkey assertion.</summary>
+    Task<Result> ConfirmIdentityAsync(PasswordConfirmationRequest request, string action, CancellationToken cancellationToken);
 
     /// <summary>
     /// Schedules the deletion of the caller's account after the grace period and ends its portal sessions (the

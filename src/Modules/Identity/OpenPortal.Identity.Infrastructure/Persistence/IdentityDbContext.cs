@@ -47,6 +47,8 @@ public sealed class IdentityDbContext : IdentityDbContext<ApplicationUser, Ident
 
     public DbSet<UserSession> UserSessions => Set<UserSession>();
 
+    public DbSet<AccountErasureCleanup> AccountErasureCleanups => Set<AccountErasureCleanup>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -64,6 +66,12 @@ public sealed class IdentityDbContext : IdentityDbContext<ApplicationUser, Ident
         builder.ApplyConfiguration(new PersonalAccessTokenConfiguration());
         builder.ApplyConfiguration(new ExternalLoginProviderConfiguration());
         builder.ApplyConfiguration(new UserSessionConfiguration());
+
+        builder.Entity<AccountErasureCleanup>(entity =>
+        {
+            entity.ToTable("AccountErasureCleanups");
+            entity.HasKey(cleanup => cleanup.UserId);
+        });
 
         builder.Entity<IdentityRole<Guid>>().ToTable("Roles");
         builder.Entity<IdentityUserRole<Guid>>().ToTable("UserRoles");

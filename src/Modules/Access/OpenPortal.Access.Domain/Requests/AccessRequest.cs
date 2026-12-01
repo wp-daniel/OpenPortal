@@ -20,11 +20,9 @@ public enum AccessRequestStatus
 }
 
 /// <summary>
-/// A user asking to open an application they have not been given, for a reviewer to approve or reject.
+/// A user asking a reviewer for a new grant or an extension of a temporary personal grant.
 /// <para>
-/// The request never grants anything by itself: approving it creates an ordinary user grant (with the roles the
-/// reviewer chose), so access is withdrawn the usual way and the access rule stays in one place. A user has at
-/// most one pending request per application.
+/// Approval creates or extends an ordinary user grant. A user has at most one pending request per application.
 /// </para>
 /// </summary>
 public sealed class AccessRequest
@@ -51,6 +49,9 @@ public sealed class AccessRequest
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    /// <summary>The original grant's end date for a renewal. Null for a request for new access.</summary>
+    public DateTimeOffset? RenewalOfExpiresAtUtc { get; private set; }
+
     /// <summary>When it was approved, rejected or cancelled.</summary>
     public DateTimeOffset? DecidedAtUtc { get; private set; }
 
@@ -67,11 +68,17 @@ public sealed class AccessRequest
 
     public bool IsPending => Status == AccessRequestStatus.Pending;
 
-    public static Result<AccessRequest> Submit(Guid id, Guid applicationId, Guid userId, string? reason, DateTimeOffset now)
+    public static Result<AccessRequest> Submit(
+        Guid id, Guid applicationId, Guid userId, string? reason, DateTimeOffset now, DateTimeOffset? renewalOfExpiresAtUtc = null)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(Guid.Empty, id);
         ArgumentOutOfRangeException.ThrowIfEqual(Guid.Empty, applicationId);
         ArgumentOutOfRangeException.ThrowIfEqual(Guid.Empty, userId);
+
+        if (renewalOfExpiresAtUtc is { } originalEnd && originalEnd <= now)
+        {
+            return Result<AccessRequest>.Failure(AccessErrors.RenewalUnavailable);
+        }
 
         var validated = ValidateText(reason, ReasonMaxLength, AccessErrors.RequestReasonTooLong);
         if (validated.IsFailure)
@@ -87,6 +94,7 @@ public sealed class AccessRequest
             Reason = validated.Value,
             Status = AccessRequestStatus.Pending,
             CreatedAtUtc = now,
+            RenewalOfExpiresAtUtc = renewalOfExpiresAtUtc,
         });
     }
 
@@ -98,6 +106,11 @@ public sealed class AccessRequest
         if (expiresAtUtc is { } end && end <= now)
         {
             return Result.Failure(AccessErrors.ExpiryInPast);
+        }
+
+        if (RenewalOfExpiresAtUtc is { } originalEnd && (expiresAtUtc is null || expiresAtUtc <= originalEnd))
+        {
+            return Result.Failure(AccessErrors.RenewalExpiryInvalid);
         }
 
         var approved = Decide(AccessRequestStatus.Approved, reviewerId, note, now, grantedRoles);

@@ -24,7 +24,7 @@ public sealed class AdminApplicationsController : ControllerBase
     }
 
     /// <summary>Lists every application, waiting ones first.</summary>
-    [RequirePortalPage(PortalPages.Applications, PortalPages.Groups, PortalPages.Users)]
+    [RequirePortalPage(PortalPages.Applications, PortalPages.Groups, PortalPages.Users, PortalPages.AccessReviews)]
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<ApplicationDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]

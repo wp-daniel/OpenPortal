@@ -418,6 +418,10 @@ internal sealed class AccessRequestConfiguration : IEntityTypeConfiguration<Acce
         builder.HasIndex(request => new { request.UserId, request.ApplicationId })
             .HasDatabaseName("IX_AccessRequests_UserId_ApplicationId");
 
+        builder.HasIndex(request => new { request.UserId, request.ApplicationId }, "UX_AccessRequests_PendingUserApplication")
+            .IsUnique()
+            .HasFilter("\"Status\" = 'Pending'");
+
         builder.HasIndex(request => new { request.Status, request.CreatedAtUtc })
             .HasDatabaseName("IX_AccessRequests_Status_CreatedAtUtc");
 
@@ -448,6 +452,19 @@ internal sealed class PageGroupGrantConfiguration : IEntityTypeConfiguration<Pag
         // "Which pages may this user open" joins memberships to grants by group on every admin request.
         builder.HasIndex(grant => grant.GroupId)
             .HasDatabaseName("IX_PageGroupGrants_GroupId");
+    }
+}
+
+internal sealed class AccessReviewScheduleConfiguration : IEntityTypeConfiguration<Domain.Reviews.AccessReviewSchedule>
+{
+    public void Configure(EntityTypeBuilder<Domain.Reviews.AccessReviewSchedule> builder)
+    {
+        builder.ToTable("AccessReviewSchedules");
+        builder.HasKey(schedule => schedule.ApplicationId);
+        builder.Property(schedule => schedule.Revision).IsConcurrencyToken();
+        builder.HasIndex(schedule => schedule.NextRunAtUtc);
+        builder.HasOne<PortalApplication>().WithOne().HasForeignKey<Domain.Reviews.AccessReviewSchedule>(schedule => schedule.ApplicationId);
+        builder.HasOne<Group>().WithMany().HasForeignKey(schedule => schedule.OwnerGroupId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

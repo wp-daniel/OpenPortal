@@ -1,8 +1,10 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { lazy, Suspense } from 'react'
 import { RouterProvider, createBrowserRouter } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import type { Crumb, RouteHandle } from '@/components/AppBreadcrumbs'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { LoadingState } from '@/components/StatePanels'
 import { ThemeProvider } from '@/components/theme-provider'
 import { I18nProvider, LanguageSync } from '@/i18n/I18nProvider'
 import { translate } from '@/i18n/store'
@@ -10,42 +12,47 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { notify } from '@/hooks/useToast'
 import { SESSION_QUERY_KEY } from '@/hooks/useSession'
-import { AcceptInvitationPage } from '@/pages/AcceptInvitationPage'
-import { AccessDeniedPage } from '@/pages/AccessDeniedPage'
-import { AccountPage } from '@/pages/AccountPage'
-import { AdminAccessPage } from '@/pages/AdminAccessPage'
-import { AdminLegalPage } from '@/pages/AdminLegalPage'
-import { AcceptLegalPage, LegalDocumentPage } from '@/pages/LegalPages'
-import { SecuritySetupPage } from '@/pages/SecuritySetupPage'
-import { SignOutPage } from '@/pages/SignOutPage'
-import { DeletionPendingPage } from '@/pages/DeletionPendingPage'
-import { AdminAnnouncementsPage } from '@/pages/AdminAnnouncementsPage'
-import { AdminAccessRequestsPage } from '@/pages/AdminAccessRequestsPage'
-import { AdminAccessReviewsPage } from '@/pages/AdminAccessReviewsPage'
-import { AdminInvitationsPage } from '@/pages/AdminInvitationsPage'
-import { AdminOrganizationsPage } from '@/pages/AdminOrganizationsPage'
-import { AdminStatisticsPage } from '@/pages/AdminStatisticsPage'
-import { ConfirmEmailPage } from '@/pages/ConfirmEmailPage'
-import { ConfirmEmailChangePage } from '@/pages/ConfirmEmailChangePage'
-import { ForgotPasswordPage, ResetPasswordPage } from '@/pages/PasswordRecoveryPages'
-import { NotificationsPage } from '@/pages/NotificationsPage'
-import { RegisterPage } from '@/pages/RegisterPage'
-import { SelectOrganizationPage } from '@/pages/SelectOrganizationPage'
-import { AdminApplicationsPage } from '@/pages/AdminApplicationsPage'
-import { AdminAuditPage } from '@/pages/AdminAuditPage'
-import { AdminSettingsPage } from '@/pages/AdminSettingsPage'
-import { AdminSystemPage } from '@/pages/AdminSystemPage'
-import { AdminGroupsPage } from '@/pages/AdminGroupsPage'
-import { AdminPagePermissionsPage } from '@/pages/AdminPagePermissionsPage'
-import { AdminUsersPage } from '@/pages/AdminUsersPage'
-import { ConsentPage, DevicePage } from '@/pages/ConsentPages'
-import { DashboardPage } from '@/pages/DashboardPage'
-import { HomePage } from '@/pages/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SignInPage } from '@/pages/SignInPage'
-import { AppLayout } from '@/routes/AppLayout'
 import { AuthLayout } from '@/routes/AuthLayout'
 import { AccountGate, PageRoute, ProtectedRoute, PublicOnlyRoute } from '@/routes/guards'
+
+// Route guards render before page chunks are requested.
+const AcceptInvitationPage = lazy(() => import('@/pages/AcceptInvitationPage').then((module) => ({ default: module.AcceptInvitationPage })))
+const AccessDeniedPage = lazy(() => import('@/pages/AccessDeniedPage').then((module) => ({ default: module.AccessDeniedPage })))
+const AccountPage = lazy(() => import('@/pages/AccountPage').then((module) => ({ default: module.AccountPage })))
+const AdminAccessPage = lazy(() => import('@/pages/AdminAccessPage').then((module) => ({ default: module.AdminAccessPage })))
+const AdminLegalPage = lazy(() => import('@/pages/AdminLegalPage').then((module) => ({ default: module.AdminLegalPage })))
+const AcceptLegalPage = lazy(() => import('@/pages/LegalPages').then((module) => ({ default: module.AcceptLegalPage })))
+const LegalDocumentPage = lazy(() => import('@/pages/LegalPages').then((module) => ({ default: module.LegalDocumentPage })))
+const SecuritySetupPage = lazy(() => import('@/pages/SecuritySetupPage').then((module) => ({ default: module.SecuritySetupPage })))
+const SignOutPage = lazy(() => import('@/pages/SignOutPage').then((module) => ({ default: module.SignOutPage })))
+const DeletionPendingPage = lazy(() => import('@/pages/DeletionPendingPage').then((module) => ({ default: module.DeletionPendingPage })))
+const AdminAnnouncementsPage = lazy(() => import('@/pages/AdminAnnouncementsPage').then((module) => ({ default: module.AdminAnnouncementsPage })))
+const AdminAccessRequestsPage = lazy(() => import('@/pages/AdminAccessRequestsPage').then((module) => ({ default: module.AdminAccessRequestsPage })))
+const AdminAccessReviewsPage = lazy(() => import('@/pages/AdminAccessReviewsPage').then((module) => ({ default: module.AdminAccessReviewsPage })))
+const AdminInvitationsPage = lazy(() => import('@/pages/AdminInvitationsPage').then((module) => ({ default: module.AdminInvitationsPage })))
+const AdminOrganizationsPage = lazy(() => import('@/pages/AdminOrganizationsPage').then((module) => ({ default: module.AdminOrganizationsPage })))
+const AdminStatisticsPage = lazy(() => import('@/pages/AdminStatisticsPage').then((module) => ({ default: module.AdminStatisticsPage })))
+const ConfirmEmailPage = lazy(() => import('@/pages/ConfirmEmailPage').then((module) => ({ default: module.ConfirmEmailPage })))
+const ConfirmEmailChangePage = lazy(() => import('@/pages/ConfirmEmailChangePage').then((module) => ({ default: module.ConfirmEmailChangePage })))
+const ForgotPasswordPage = lazy(() => import('@/pages/PasswordRecoveryPages').then((module) => ({ default: module.ForgotPasswordPage })))
+const ResetPasswordPage = lazy(() => import('@/pages/PasswordRecoveryPages').then((module) => ({ default: module.ResetPasswordPage })))
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage').then((module) => ({ default: module.NotificationsPage })))
+const RegisterPage = lazy(() => import('@/pages/RegisterPage').then((module) => ({ default: module.RegisterPage })))
+const SelectOrganizationPage = lazy(() => import('@/pages/SelectOrganizationPage').then((module) => ({ default: module.SelectOrganizationPage })))
+const AdminApplicationsPage = lazy(() => import('@/pages/AdminApplicationsPage').then((module) => ({ default: module.AdminApplicationsPage })))
+const AdminAuditPage = lazy(() => import('@/pages/AdminAuditPage').then((module) => ({ default: module.AdminAuditPage })))
+const AdminSettingsPage = lazy(() => import('@/pages/AdminSettingsPage').then((module) => ({ default: module.AdminSettingsPage })))
+const AdminSystemPage = lazy(() => import('@/pages/AdminSystemPage').then((module) => ({ default: module.AdminSystemPage })))
+const AdminGroupsPage = lazy(() => import('@/pages/AdminGroupsPage').then((module) => ({ default: module.AdminGroupsPage })))
+const AdminPagePermissionsPage = lazy(() => import('@/pages/AdminPagePermissionsPage').then((module) => ({ default: module.AdminPagePermissionsPage })))
+const AdminUsersPage = lazy(() => import('@/pages/AdminUsersPage').then((module) => ({ default: module.AdminUsersPage })))
+const ConsentPage = lazy(() => import('@/pages/ConsentPages').then((module) => ({ default: module.ConsentPage })))
+const DevicePage = lazy(() => import('@/pages/ConsentPages').then((module) => ({ default: module.DevicePage })))
+const DashboardPage = lazy(() => import('@/pages/DashboardPage').then((module) => ({ default: module.DashboardPage })))
+const HomePage = lazy(() => import('@/pages/HomePage').then((module) => ({ default: module.HomePage })))
+const AppLayout = lazy(() => import('@/routes/AppLayout').then((module) => ({ default: module.AppLayout })))
 
 /**
  * Mutations a form handles itself set `meta: { handlesErrors: true }`. Every other failed mutation gets a
@@ -179,7 +186,7 @@ const router = createBrowserRouter([
                           {
                             path: 'admin/invitations',
                             element: <AdminInvitationsPage />,
-                            handle: page('users', { labelKey: 'nav.invitations' }),
+                            handle: page('users.invite', { labelKey: 'nav.invitations' }),
                           },
                           { path: 'admin/groups', element: <AdminGroupsPage />, handle: page('groups', { labelKey: 'nav.groups' }) },
                           {
@@ -264,7 +271,9 @@ export function App() {
         <QueryClientProvider client={queryClient}>
           <LanguageSync />
           <TooltipProvider>
-            <RouterProvider router={router} />
+            <Suspense fallback={<div className="p-6"><LoadingState /></div>}>
+              <RouterProvider router={router} />
+            </Suspense>
           </TooltipProvider>
           <Toaster />
         </QueryClientProvider>

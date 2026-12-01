@@ -88,7 +88,9 @@ public sealed class PagePermissionTests(OpenPortalFactory factory) : IClassFixtu
         var plain = await factory.CreateUserAsync($"plain-{Guid.NewGuid():N}@example.com", Password);
         using var client = await SignedInAsync(member);
 
-        await GrantAsync(admin, PortalPages.Users, await CreateGroupAsync(admin, member.Id));
+        var group = await CreateGroupAsync(admin, member.Id);
+        await GrantAsync(admin, PortalPages.UsersManage, group);
+        await GrantAsync(admin, PortalPages.UsersCredentials, group);
 
         using (var create = await client.PostAsync("/api/admin/users", new
         {
@@ -139,6 +141,36 @@ public sealed class PagePermissionTests(OpenPortalFactory factory) : IClassFixtu
             isAdministrator = false,
         });
         edit.StatusCode.ShouldBe(HttpStatusCode.OK, await edit.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task User_directory_reads_and_session_management_have_independent_permissions()
+    {
+        using var admin = await AdminAsync();
+        var operatorUser = await factory.CreateUserAsync(Scenario.UniqueEmail("session-operator"), Password);
+        var account = await factory.CreateUserAsync(Scenario.UniqueEmail("session-target"), Password);
+        var group = await CreateGroupAsync(admin, operatorUser.Id);
+        using var client = await SignedInAsync(operatorUser);
+
+        await GrantAsync(admin, PortalPages.Users, group);
+        using var directory = await client.GetAsync("/api/admin/users");
+        directory.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var sessionsDenied = await client.GetAsync($"/api/admin/users/{account.Id}/sessions");
+        sessionsDenied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var exportDenied = await client.GetAsync("/api/admin/users/export");
+        exportDenied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+
+        using var removed = await admin.DeleteAsync($"/api/admin/page-permissions/{PortalPages.Users}/groups/{group}");
+        removed.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await GrantAsync(admin, PortalPages.UsersSessions, group);
+        (await SessionPagesAsync(client)).ShouldContain(PortalPages.Users);
+        using var sessions = await client.GetAsync($"/api/admin/users/{account.Id}/sessions");
+        sessions.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var deleteDenied = await client.DeleteAsync($"/api/admin/users/{account.Id}");
+        deleteDenied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        using var resetDenied = await client.PostAsync(
+            $"/api/admin/users/{account.Id}/reset-password", new { newPassword = "Another-Horse-9" });
+        resetDenied.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
     }
 
     [Fact]

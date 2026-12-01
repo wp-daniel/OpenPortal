@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using OpenPortal.Web.Authorization;
 using OpenPortal.Web.Infrastructure;
 
 namespace OpenPortal.Tests.Integration;
@@ -32,7 +33,7 @@ public sealed class UserExchangeTests(OpenPortalFactory factory) : IClassFixture
 
         var manager = await factory.CreateUserAsync(Scenario.UniqueEmail("manager"), Scenario.Password);
         var group = await Scenario.CreateGroupAsync(admin, manager.Id);
-        await Scenario.GrantPageAsync(admin, "users", group);
+        await Scenario.GrantPageAsync(admin, PortalPages.UsersExport, group);
         using var delegated = await Scenario.SignedInAsync(factory, manager);
 
         using var limited = await delegated.GetAsync("/api/admin/users/export");

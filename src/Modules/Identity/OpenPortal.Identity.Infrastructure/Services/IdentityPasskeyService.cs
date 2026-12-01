@@ -290,7 +290,7 @@ internal sealed partial class IdentityPasskeyService : IPasskeyService
 
     public async Task<Result> ResetForUserAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ResetMfa, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;

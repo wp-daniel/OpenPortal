@@ -20,17 +20,20 @@ public sealed class AccountEraser
     private readonly IAccountErasure _erasure;
     private readonly IAccessUserMaintenance _access;
     private readonly INotificationMaintenance _notifications;
+    private readonly ILogger<AccountEraser> _logger;
 
     public AccountEraser(
         IUserAdministrationService users,
         IAccountErasure erasure,
         IAccessUserMaintenance access,
-        INotificationMaintenance notifications)
+        INotificationMaintenance notifications,
+        ILogger<AccountEraser> logger)
     {
         _users = users;
         _erasure = erasure;
         _access = access;
         _notifications = notifications;
+        _logger = logger;
     }
 
     /// <summary>An administrator's deletion: checked by the Identity module (page, self, administrators).</summary>
@@ -42,27 +45,34 @@ public sealed class AccountEraser
             return deleted;
         }
 
-        await ForgetAsync(userId, cancellationToken).ConfigureAwait(false);
+        await FinishCleanupAsync(userId, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
     /// <summary>The deletion an account's owner asked for, carried out once its grace period is over.</summary>
     public async Task<Result> EraseScheduledAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var erased = await _erasure.EraseAsync(userId, ScheduledDeletion, cancellationToken).ConfigureAwait(false);
+        var erased = await _erasure.EraseScheduledAsync(userId, ScheduledDeletion, cancellationToken).ConfigureAwait(false);
         if (erased.IsFailure)
         {
             return erased;
         }
 
-        await ForgetAsync(userId, cancellationToken).ConfigureAwait(false);
+        await FinishCleanupAsync(userId, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
-    // The account is gone either way; a failure here leaves only references the screens show as unknown.
-    private async Task ForgetAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task FinishCleanupAsync(Guid userId, CancellationToken cancellationToken)
     {
-        await _notifications.ForgetRecipientAsync(userId, cancellationToken).ConfigureAwait(false);
-        await _access.ForgetUserAsync(userId, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await _notifications.ForgetRecipientAsync(userId, cancellationToken).ConfigureAwait(false);
+            await _access.ForgetUserAsync(userId, cancellationToken).ConfigureAwait(false);
+            await _erasure.CompleteCleanupAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning(exception, "Cleanup of deleted account {UserId} is pending and will be retried", userId);
+        }
     }
 }

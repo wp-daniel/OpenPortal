@@ -1,8 +1,14 @@
 using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using OpenPortal.Access.Infrastructure.Persistence;
+using OpenPortal.Identity.Application.Abstractions;
 using OpenPortal.Identity.Application.Notifications;
+using OpenPortal.Notifications.Application.Abstractions;
 using OpenPortal.Web.Privacy;
 
 namespace OpenPortal.Tests.Integration;
@@ -128,6 +134,27 @@ public sealed class PrivacyTests(OpenPortalFactory factory) : IClassFixture<Open
     }
 
     [Fact]
+    public async Task An_account_deleted_during_a_module_failure_keeps_its_cleanup_queued_until_retried()
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<INotificationMaintenance, FailingNotificationMaintenance>()));
+        var (admin, _) = await Scenario.AdminAsync(factory, host);
+        using var administrator = admin;
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("cleanup"), Scenario.Password);
+        var group = await Scenario.CreateGroupAsync(admin, user.Id);
+
+        using var deleted = await admin.DeleteAsync($"/api/admin/users/{user.Id}");
+        deleted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        using var anonymous = await Scenario.ClientAsync(host);
+        using var signIn = await anonymous.SignInAsync(user.Email, user.Password);
+        signIn.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        await AssertCleanupAsync(host, user.Id, group, pending: true);
+
+        await host.Services.GetRequiredService<AccountDeletionService>().SweepAsync(CancellationToken.None);
+        await AssertCleanupAsync(host, user.Id, group, pending: false);
+    }
+
+    [Fact]
     public async Task Deletion_can_be_switched_off_and_never_removes_the_last_administrator()
     {
         var (admin, adminUser) = await Scenario.AdminAsync(factory);
@@ -163,5 +190,24 @@ public sealed class PrivacyTests(OpenPortalFactory factory) : IClassFixture<Open
 
         using var refused = await client.GetAsync("/api/admin/settings/privacy");
         refused.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    private static async Task AssertCleanupAsync(WebApplicationFactory<Program> host, Guid userId, Guid groupId, bool pending)
+    {
+        using var scope = host.Services.CreateScope();
+        var erasure = scope.ServiceProvider.GetRequiredService<IAccountErasure>();
+        var access = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+        (await erasure.PendingCleanupAsync(CancellationToken.None)).Contains(userId).ShouldBe(pending);
+        (await access.GroupMembers.AnyAsync(member => member.UserId == userId && member.GroupId == groupId)).ShouldBe(pending);
+    }
+
+    private sealed class FailingNotificationMaintenance : INotificationMaintenance
+    {
+        private int _calls;
+
+        public Task ForgetRecipientAsync(Guid userId, CancellationToken cancellationToken) =>
+            Interlocked.Increment(ref _calls) == 1
+                ? Task.FromException(new InvalidOperationException("The notifications store is temporarily unavailable."))
+                : Task.CompletedTask;
     }
 }

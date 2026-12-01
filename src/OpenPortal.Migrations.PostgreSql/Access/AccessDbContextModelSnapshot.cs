@@ -420,6 +420,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                     b.Property<DateTimeOffset?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTimeOffset?>("ExpiryReminderSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("GrantedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -702,6 +705,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<DateTimeOffset?>("RenewalOfExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -721,6 +727,10 @@ namespace OpenPortal.Migrations.PostgreSql.Access
 
                     b.HasIndex("UserId", "ApplicationId")
                         .HasDatabaseName("IX_AccessRequests_UserId_ApplicationId");
+
+                    b.HasIndex(new[] { "UserId", "ApplicationId" }, "UX_AccessRequests_PendingUserApplication")
+                        .IsUnique()
+                        .HasFilter("\"Status\" = 'Pending'");
 
                     b.ToTable("AccessRequests", (string)null);
                 });
@@ -753,6 +763,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset?>("ReminderSentAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("Revision")
                         .IsConcurrencyToken()
@@ -819,6 +832,36 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                     b.HasIndex("ReviewId");
 
                     b.ToTable("AccessReviewItems", (string)null);
+                });
+
+            modelBuilder.Entity("OpenPortal.Access.Domain.Reviews.AccessReviewSchedule", b =>
+                {
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("DueDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("IntervalDays")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("NextRunAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OwnerGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ApplicationId");
+
+                    b.HasIndex("NextRunAtUtc");
+
+                    b.HasIndex("OwnerGroupId");
+
+                    b.ToTable("AccessReviewSchedules", (string)null);
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization<System.Guid>", b =>
@@ -975,6 +1018,21 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                     b.HasOne("OpenPortal.Access.Domain.Reviews.AccessReview", null)
                         .WithMany("Items")
                         .HasForeignKey("ReviewId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpenPortal.Access.Domain.Reviews.AccessReviewSchedule", b =>
+                {
+                    b.HasOne("OpenPortal.Access.Domain.Applications.PortalApplication", null)
+                        .WithOne()
+                        .HasForeignKey("OpenPortal.Access.Domain.Reviews.AccessReviewSchedule", "ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OpenPortal.Access.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerGroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

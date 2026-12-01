@@ -50,7 +50,7 @@ public sealed class AdminAccessController : ControllerBase
         return access.IsSuccess ? Ok(access.Value) : ProblemResults.FromResult(HttpContext, access);
     }
 
-    [RequirePortalPage(PortalPages.Access, PortalPages.Users)]
+    [RequirePortalPage(PortalPages.Access, PortalPages.UsersAccess)]
     [HttpPut("applications/{applicationId:guid}/users/{userId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -67,7 +67,7 @@ public sealed class AdminAccessController : ControllerBase
                 request?.Expiry)
             .ConfigureAwait(false));
 
-    [RequirePortalPage(PortalPages.Access, PortalPages.Users)]
+    [RequirePortalPage(PortalPages.Access, PortalPages.UsersAccess)]
     [HttpDelete("applications/{applicationId:guid}/users/{userId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

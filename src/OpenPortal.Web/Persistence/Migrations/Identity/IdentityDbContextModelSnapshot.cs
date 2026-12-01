@@ -15,7 +15,7 @@ namespace OpenPortal.Web.Persistence.Migrations.Identity
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole<System.Guid>", b =>
                 {
@@ -465,6 +465,20 @@ namespace OpenPortal.Web.Persistence.Migrations.Identity
                     b.HasIndex("UserId");
 
                     b.ToTable("PersonalAccessTokens", (string)null);
+                });
+
+            modelBuilder.Entity("OpenPortal.Identity.Domain.Users.AccountErasureCleanup", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AccountErasureCleanups", (string)null);
                 });
 
             modelBuilder.Entity("OpenPortal.Identity.Domain.Users.ApplicationUser", b =>

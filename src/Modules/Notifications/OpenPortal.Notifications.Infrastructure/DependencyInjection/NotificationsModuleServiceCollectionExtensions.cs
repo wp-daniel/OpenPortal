@@ -66,6 +66,7 @@ public static class NotificationsModuleServiceCollectionExtensions
         services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<IOutboxAdministration, OutboxAdministration>();
         services.AddScoped<IOutboxMonitor, OutboxMonitor>();
+        services.AddScoped<IJobHistory, JobHistory>();
 
         // The portal's own SMTP server, edited by administrators; the password is kept encrypted.
         services.AddDataProtection();

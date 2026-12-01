@@ -111,6 +111,13 @@ export function AdminUsersPage() {
   const { session, isAdministrator, canOpen } = useSession()
   const { t } = useI18n()
   const canAudit = canOpen('audit')
+  const canEdit = canOpen('users.manage')
+  const canInvite = canOpen('users.invite')
+  const canExport = canOpen('users.export')
+  const canManageSessions = canOpen('users.sessions')
+  const canManageCredentials = canOpen('users.credentials')
+  const canResetMfa = canOpen('users.mfa')
+  const canDelete = canOpen('users.delete')
   const appliedSearch = useDebounced(search.trim())
 
   const users = useQuery({
@@ -182,7 +189,7 @@ export function AdminUsersPage() {
         description={t('users.description')}
         actions={
           <>
-            <Button variant="outline" asChild>
+            {canExport && <Button variant="outline" asChild>
               <a
                 href={userAdminApi.exportUrl({
                   search: appliedSearch,
@@ -194,12 +201,12 @@ export function AdminUsersPage() {
                 <Download />
                 {t('users.export')}
               </a>
-            </Button>
-            <Button variant="outline" onClick={() => setImporting(true)}>
+            </Button>}
+            {canInvite && <Button variant="outline" onClick={() => setImporting(true)}>
               <Upload />
               {t('users.import.open')}
-            </Button>
-            <Button
+            </Button>}
+            {canEdit && <Button
               onClick={() => {
                 setEditing(null)
                 setFormOpen(true)
@@ -207,7 +214,7 @@ export function AdminUsersPage() {
             >
               <Plus />
               {t('users.create.open')}
-            </Button>
+            </Button>}
           </>
         }
       />
@@ -217,6 +224,10 @@ export function AdminUsersPage() {
           <UserBulkBar
             selected={selected}
             canManageGroups={canOpen('groups')}
+            canApprove={canInvite}
+            canSignOut={canManageSessions}
+            canExport={canExport}
+            canDelete={canDelete}
             onClear={() => setSelected([])}
             onDone={async () => {
               setSelected([])
@@ -385,13 +396,13 @@ export function AdminUsersPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
-                          {user.pendingApproval && (
+                          {canInvite && user.pendingApproval && (
                             <Button size="sm" disabled={approve.isPending} onClick={() => approve.mutate(user)}>
                               <UserCheck />
                               {t('users.approve')}
                             </Button>
                           )}
-                          <Button
+                          {canEdit && <Button
                             variant="ghost"
                             size="sm"
                             aria-label={t('common.edit')}
@@ -404,7 +415,7 @@ export function AdminUsersPage() {
                           >
                             <Pencil />
                             <span className="hidden sm:inline">{t('common.edit')}</span>
-                          </Button>
+                          </Button>}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button variant="ghost" size="sm" aria-label={t('common.actions')} title={t('common.actions')}>
@@ -424,49 +435,49 @@ export function AdminUsersPage() {
                                   </Link>
                                 </DropdownMenuItem>
                               )}
-                              {session.features.personalAccessTokens && (
+                              {canManageSessions && session.features.personalAccessTokens && (
                                 <DropdownMenuItem disabled={locked} onSelect={() => setTokensOf(user)}>
                                   <KeySquare />
                                   {t('tokens.open')}
                                 </DropdownMenuItem>
                               )}
-                              <DropdownMenuItem
+                              {canManageCredentials && <DropdownMenuItem
                                 disabled={locked}
                                 title={locked ? t('users.administratorOnly') : undefined}
                                 onSelect={() => setEmailOf(user)}
                               >
                                 <Mail />
                                 {t('users.emailChange.open')}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => setSessionsOf(user)}>
+                              </DropdownMenuItem>}
+                              {canManageSessions && <DropdownMenuItem onSelect={() => setSessionsOf(user)}>
                                 <MonitorSmartphone />
                                 {t('sessions.open')}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onSelect={() => setLoginsOf(user)}>
+                              </DropdownMenuItem>}
+                              {canManageCredentials && <DropdownMenuItem onSelect={() => setLoginsOf(user)}>
                                 <Link2 />
                                 {t('externalLogins.open')}
-                              </DropdownMenuItem>
+                              </DropdownMenuItem>}
                               {isAdministrator && canImpersonate(user, session.user?.id) && (
                                 <DropdownMenuItem onSelect={() => setImpersonating(user)}>
                                   <Headset />
                                   {t('impersonation.open')}
                                 </DropdownMenuItem>
                               )}
-                              {(user.twoFactorEnabled || user.passkeyCount > 0) && <DropdownMenuSeparator />}
-                              {user.twoFactorEnabled && (
+                              {canResetMfa && (user.twoFactorEnabled || user.passkeyCount > 0) && <DropdownMenuSeparator />}
+                              {canResetMfa && user.twoFactorEnabled && (
                                 <DropdownMenuItem disabled={locked} onSelect={() => setResettingTwoFactor(user)}>
                                   <ShieldOff />
                                   {t('users.twoFactorReset.open')}
                                 </DropdownMenuItem>
                               )}
-                              {user.passkeyCount > 0 && (
+                              {canResetMfa && user.passkeyCount > 0 && (
                                 <DropdownMenuItem disabled={locked} onSelect={() => setResettingPasskeys(user)}>
                                   <Fingerprint />
                                   {t('users.passkeysReset.open')}
                                 </DropdownMenuItem>
                               )}
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
+                              {canDelete && <DropdownMenuSeparator />}
+                              {canDelete && <DropdownMenuItem
                                 variant="destructive"
                                 disabled={locked || self}
                                 title={self ? t('users.cannotDeleteSelf') : locked ? t('users.administratorOnly') : undefined}
@@ -474,7 +485,7 @@ export function AdminUsersPage() {
                               >
                                 <Trash2 />
                                 {t('common.delete')}
-                              </DropdownMenuItem>
+                              </DropdownMenuItem>}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </div>

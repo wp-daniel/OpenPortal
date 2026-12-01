@@ -114,6 +114,8 @@ builder.Services.AddScoped<HostAccountMessaging>();
 builder.Services.AddScoped<IAccountMessaging>(provider => provider.GetRequiredService<HostAccountMessaging>());
 builder.Services.AddScoped<MailTester>();
 builder.Services.AddScoped<OpenPortal.Web.Operations.SystemStatus>();
+builder.Services.AddScoped<OpenPortal.Web.Operations.OperationalJobs>();
+builder.Services.AddSingleton<OpenPortal.SharedKernel.Jobs.IJobRegistry, OpenPortal.Web.Operations.PersistedJobRegistry>();
 
 builder.Services.AddIdentityModule(
     builder.Configuration,

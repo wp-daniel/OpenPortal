@@ -62,6 +62,16 @@ internal sealed class IdentityUserLookupService : IUserLookupService
         return administrators.Select(user => user.Id).ToList();
     }
 
+    public async Task<IReadOnlyList<Guid>> SearchIdsAsync(string search, CancellationToken cancellationToken)
+    {
+        var term = search.Trim().ToUpperInvariant();
+        return await _userManager.Users.AsNoTracking()
+            .Where(user => user.DisplayName.ToUpper().Contains(term)
+                || (user.NormalizedEmail != null && user.NormalizedEmail.Contains(term)))
+            .Select(user => user.Id)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<UserReferenceDto>> FindManyAsync(
         IReadOnlyCollection<Guid> userIds,
         CancellationToken cancellationToken)

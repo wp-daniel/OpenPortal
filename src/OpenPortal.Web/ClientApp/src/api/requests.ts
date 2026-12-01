@@ -7,8 +7,8 @@ export const myAccessRequestsApi = {
 
   list: (signal?: AbortSignal) => api.get<MyAccessRequest[]>('/api/account/access-requests', signal),
 
-  submit: (applicationId: string, reason: string | null) =>
-    api.post<MyAccessRequest>('/api/account/access-requests', { applicationId, reason }),
+  submit: (applicationId: string, reason: string | null, renewal: boolean) =>
+    api.post<MyAccessRequest>('/api/account/access-requests', { applicationId, reason, renewal }),
 
   /** Withdraws a pending request. */
   cancel: (id: string) => api.delete<void>(`/api/account/access-requests/${id}`),
@@ -16,18 +16,19 @@ export const myAccessRequestsApi = {
 
 /** The reviewers' side (administrators and holders of the access requests page). */
 export const accessRequestsApi = {
-  list: (params: { page: number; pageSize: number; status?: string; applicationId?: string }, signal?: AbortSignal) =>
+  list: (params: { page: number; pageSize: number; status?: string; applicationId?: string; search?: string }, signal?: AbortSignal) =>
     api.get<AccessRequestPage>(
       withQuery('/api/admin/access-requests', {
         page: params.page,
         pageSize: params.pageSize,
         status: params.status,
         applicationId: params.applicationId,
+        search: params.search,
       }),
       signal,
     ),
 
-  approve: (id: string, roles: readonly string[], note: string | null, expiresAtUtc: string | null) =>
+  approve: (id: string, roles: readonly string[] | null, note: string | null, expiresAtUtc: string | null) =>
     api.post<AccessRequest>(`/api/admin/access-requests/${id}/approve`, { roles, note, expiresAtUtc }),
 
   reject: (id: string, note: string | null) => api.post<AccessRequest>(`/api/admin/access-requests/${id}/reject`, { note }),

@@ -195,7 +195,26 @@
   <data name="guards.redirecting" xml:space="preserve"><value>Returning to the application…</value></data>
   <data name="launchpad.title" xml:space="preserve"><value>Your applications</value></data>
   <data name="launchpad.newTab" xml:space="preserve"><value>Opens in a new tab</value></data>
-  <data name="launchpad.empty" xml:space="preserve"><value>You have not been given access to any application yet.</value></data>
+  <data name="launchpad.empty" xml:space="preserve"><value>No applications in your catalog</value></data>
+  <data name="launchpad.emptyHint" xml:space="preserve"><value>Applications appear here when you can open them or request access.</value></data>
+  <data name="launchpad.search" xml:space="preserve"><value>Search applications</value></data>
+  <data name="launchpad.filter.available" xml:space="preserve"><value>Available</value></data>
+  <data name="launchpad.filter.requestable" xml:space="preserve"><value>Requestable</value></data>
+  <data name="launchpad.filter.pending" xml:space="preserve"><value>Waiting for a decision</value></data>
+  <data name="launchpad.filter.temporary" xml:space="preserve"><value>Temporary access</value></data>
+  <data name="launchpad.open" xml:space="preserve"><value>Open</value></data>
+  <data name="launchpad.openContext" xml:space="preserve"><value>Open {application}</value></data>
+  <data name="launchpad.personalExpiry" xml:space="preserve"><value>Personal access until {date}</value></data>
+  <data name="launchpad.security" xml:space="preserve"><value>Open security settings</value></data>
+  <data name="requests.renew" xml:space="preserve"><value>Request renewal</value></data>
+  <data name="requests.renewal" xml:space="preserve"><value>Renewal</value></data>
+  <data name="requests.renewalPendingSince" xml:space="preserve"><value>Renewal requested {when}</value></data>
+  <data name="requests.renewalTitle" xml:space="preserve"><value>Request renewal for {application}</value></data>
+  <data name="requests.renewalSent" xml:space="preserve"><value>Renewal requested</value></data>
+  <data name="requests.renewalApproveTitle" xml:space="preserve"><value>Renew access to {application}</value></data>
+  <data name="requests.renewalExpiryHint" xml:space="preserve"><value>The current roles are kept. Choose an end date later than {date}.</value></data>
+  <data name="error.access.renewal_unavailable" xml:space="preserve"><value>The original temporary personal grant is unavailable, has changed, or has expired.</value></data>
+  <data name="error.access.renewal_expiry_invalid" xml:space="preserve"><value>Choose an end date later than the current grant's end date.</value></data>
   <data name="dashboard.access.title" xml:space="preserve"><value>Application access</value></data>
   <data name="dashboard.access.description" xml:space="preserve"><value>Register applications, organise users into groups and decide who can open what.</value></data>
   <data name="users.access" xml:space="preserve"><value>Access</value></data>
@@ -945,7 +964,7 @@
   <data name="account.requests.asked" xml:space="preserve"><value>Asked {when}</value></data>
   <data name="account.requests.decided" xml:space="preserve"><value>decided {when}</value></data>
   <data name="requests.admin.title" xml:space="preserve"><value>Access requests</value></data>
-  <data name="requests.admin.description" xml:space="preserve"><value>People asking for applications they cannot open. Approving grants the application with the roles you choose.</value></data>
+  <data name="requests.admin.description" xml:space="preserve"><value>Review new access and renewal requests. You choose the roles for new grants and the end date for renewals.</value></data>
   <data name="requests.admin.listTitle" xml:space="preserve"><value>Requests</value></data>
   <data name="requests.admin.pendingCount_one" xml:space="preserve"><value>1 request waiting for a decision</value></data>
   <data name="requests.admin.pendingCount_other" xml:space="preserve"><value>{count} requests waiting for a decision</value></data>
@@ -977,7 +996,7 @@
   <data name="requests.noteMax" xml:space="preserve"><value>Keep it under {max} characters.</value></data>
   <data name="applications.tab.access" xml:space="preserve"><value>Access</value></data>
   <data name="applications.requests.title" xml:space="preserve"><value>Users can request access</value></data>
-  <data name="applications.requests.hint" xml:space="preserve"><value>Users who cannot open the application see it in their catalog and on the access-denied page, and can ask for it.</value></data>
+  <data name="applications.requests.hint" xml:space="preserve"><value>Users can request access from their Home catalog or the access-denied page. Users with a temporary personal grant can request a renewal from Home.</value></data>
   <data name="applications.organizations.title" xml:space="preserve"><value>Organizations</value></data>
   <data name="applications.organizations.hint" xml:space="preserve"><value>For applications that keep several organizations (tenants) apart, such as a CRM serving several companies.</value></data>
   <data name="applications.organizations.none" xml:space="preserve"><value>Not used</value></data>
@@ -1357,14 +1376,14 @@
   <data name="privacy.export.title" xml:space="preserve"><value>Your data</value></data>
   <data name="privacy.export.description" xml:space="preserve"><value>Download a copy of everything the portal holds about you: profile, access, notifications and activity.</value></data>
   <data name="privacy.export.action" xml:space="preserve"><value>Download my data</value></data>
-  <data name="privacy.export.confirm" xml:space="preserve"><value>Enter your password to download a ZIP file with your data.</value></data>
+  <data name="privacy.export.confirm" xml:space="preserve"><value>Confirm your identity to download a ZIP file with your data.</value></data>
   <data name="privacy.export.done" xml:space="preserve"><value>Your data was downloaded</value></data>
   <data name="privacy.export.failed" xml:space="preserve"><value>Could not prepare your data</value></data>
   <data name="privacy.delete.title" xml:space="preserve"><value>Delete my account</value></data>
   <data name="privacy.delete.description" xml:space="preserve"><value>Your account and its data are deleted after a grace period. Until then, signing in lets you change your mind.</value></data>
   <data name="privacy.delete.action" xml:space="preserve"><value>Delete account</value></data>
   <data name="privacy.delete.confirmTitle" xml:space="preserve"><value>Delete your account?</value></data>
-  <data name="privacy.delete.confirm" xml:space="preserve"><value>Enter your password to confirm. You will be signed out everywhere, in the portal and in its applications.</value></data>
+  <data name="privacy.delete.confirm" xml:space="preserve"><value>Confirm your identity. You will be signed out of the portal and its applications.</value></data>
   <data name="privacy.delete.warningTitle" xml:space="preserve"><value>What happens</value></data>
   <data name="privacy.delete.warning" xml:space="preserve"><value>At the end of the grace period your profile, access and notifications are erased for good. The security log keeps its entries until they expire.</value></data>
   <data name="privacy.delete.failed" xml:space="preserve"><value>Could not schedule the deletion</value></data>
@@ -2165,4 +2184,42 @@
   <data name="access.effective.ended" xml:space="preserve"><value>expired on {date}</value></data>
   <data name="error.access.review_concurrent_change" xml:space="preserve"><value>The review or its grants changed. Reload the review and try again.</value></data>
   <data name="error.access.approver_group_in_use" xml:space="preserve"><value>Change the applications that use this group for access approvals before deleting it.</value></data>
+  <data name="privacy.confirmPasskey" xml:space="preserve"><value>Confirm with a passkey</value></data>
+  <data name="users.permissions.area" xml:space="preserve"><value>Account operations</value></data>
+  <data name="users.permissions.manage" xml:space="preserve"><value>Create and edit accounts</value></data>
+  <data name="users.permissions.invite" xml:space="preserve"><value>Invitations and registration approvals</value></data>
+  <data name="users.permissions.sessions" xml:space="preserve"><value>Sessions and tokens</value></data>
+  <data name="users.permissions.credentials" xml:space="preserve"><value>Passwords and sign-in addresses</value></data>
+  <data name="users.permissions.mfa" xml:space="preserve"><value>Reset MFA and passkeys</value></data>
+  <data name="users.permissions.export" xml:space="preserve"><value>Export account data</value></data>
+  <data name="users.permissions.delete" xml:space="preserve"><value>Delete accounts</value></data>
+  <data name="users.permissions.access" xml:space="preserve"><value>Manage user application grants</value></data>
+  <data name="reviews.schedules.title" xml:space="preserve"><value>Review schedules</value></data>
+  <data name="reviews.schedules.description" xml:space="preserve"><value>Set how often an application is reviewed and which group is responsible.</value></data>
+  <data name="reviews.schedules.add" xml:space="preserve"><value>Schedule a review</value></data>
+  <data name="reviews.schedules.owner" xml:space="preserve"><value>Responsible group</value></data>
+  <data name="reviews.schedules.interval" xml:space="preserve"><value>Repeat every (days)</value></data>
+  <data name="reviews.schedules.duration" xml:space="preserve"><value>Time to complete (days)</value></data>
+  <data name="reviews.schedules.nextLabel" xml:space="preserve"><value>Next run</value></data>
+  <data name="reviews.schedules.nextHint" xml:space="preserve"><value>A new schedule starts on the next sweep when this field is empty.</value></data>
+  <data name="reviews.schedules.next" xml:space="preserve"><value>Next review {date}</value></data>
+  <data name="reviews.schedules.every_one" xml:space="preserve"><value>Every day</value></data>
+  <data name="reviews.schedules.every_other" xml:space="preserve"><value>Every {count} days</value></data>
+  <data name="reviews.schedules.stop" xml:space="preserve"><value>Stop recurrence</value></data>
+  <data name="reviews.schedules.saved" xml:space="preserve"><value>Schedule updated</value></data>
+  <data name="reviews.overdue" xml:space="preserve"><value>Overdue</value></data>
+  <data name="reviews.onlyOverdue" xml:space="preserve"><value>Overdue only</value></data>
+  <data name="validation.reviews.days" xml:space="preserve"><value>Enter a number from 1 to 365.</value></data>
+  <data name="error.access.review_schedule_days_invalid" xml:space="preserve"><value>Choose between 1 and 365 days.</value></data>
+  <data name="audit.action.access.review_schedule_changed" xml:space="preserve"><value>Access review schedule changed</value></data>
+  <data name="notification.access.review_due.title" xml:space="preserve"><value>Access review deadline</value></data>
+  <data name="notification.access.review_due.body" xml:space="preserve"><value>Review {review} for {application} is due on {date}.</value></data>
+  <data name="notification.access.grant_expiring.title" xml:space="preserve"><value>Temporary access is expiring</value></data>
+  <data name="notification.access.grant_expiring.body" xml:space="preserve"><value>Your personal access to {application} expires on {date}.</value></data>
+  <data name="system.job.access.reviews" xml:space="preserve"><value>Scheduled access reviews</value></data>
+  <data name="system.jobs.overdue" xml:space="preserve"><value>{name} is overdue</value></data>
+  <data name="system.jobs.history" xml:space="preserve"><value>Recent runs across instances</value></data>
+  <data name="system.alert.title" xml:space="preserve"><value>Operations need attention</value></data>
+  <data name="system.alert.delivery_one" xml:space="preserve"><value>One delivery failed.</value></data>
+  <data name="system.alert.delivery_other" xml:space="preserve"><value>{count} deliveries failed.</value></data>
 </root>

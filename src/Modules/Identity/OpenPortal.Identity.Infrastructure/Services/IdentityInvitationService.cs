@@ -66,7 +66,7 @@ internal sealed class IdentityInvitationService : IInvitationService
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<PagedResult<InvitationDto>>.Failure(guard.Error);
@@ -116,7 +116,7 @@ internal sealed class IdentityInvitationService : IInvitationService
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<InvitationIssuedDto>.Failure(guard.Error);
@@ -229,7 +229,7 @@ internal sealed class IdentityInvitationService : IInvitationService
 
     public async Task<Result<InvitationIssuedDto>> ResendAsync(Guid invitationId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return Result<InvitationIssuedDto>.Failure(guard.Error);
@@ -276,7 +276,7 @@ internal sealed class IdentityInvitationService : IInvitationService
 
     public async Task<Result> RevokeAsync(Guid invitationId, CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
             return guard;

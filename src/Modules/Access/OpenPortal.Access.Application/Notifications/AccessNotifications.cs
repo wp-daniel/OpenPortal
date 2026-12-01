@@ -29,6 +29,10 @@ public static class AccessNotificationTypes
 
     /// <summary>To the access reviewers: a review was started (<c>review</c>, <c>application</c>, <c>count</c>).</summary>
     public const string ReviewStarted = "access.review_started";
+
+    public const string ReviewDue = "access.review_due";
+
+    public const string GrantExpiring = "access.grant_expiring";
 }
 
 /// <summary>The kinds of work Access notices are addressed to; the host maps each to the people who may do it.</summary>

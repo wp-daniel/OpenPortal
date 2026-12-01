@@ -17,7 +17,7 @@ namespace OpenPortal.Migrations.PostgreSql.Identity
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.14")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -474,6 +474,20 @@ namespace OpenPortal.Migrations.PostgreSql.Identity
                     b.HasIndex("UserId");
 
                     b.ToTable("PersonalAccessTokens", (string)null);
+                });
+
+            modelBuilder.Entity("OpenPortal.Identity.Domain.Users.AccountErasureCleanup", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("AccountErasureCleanups", (string)null);
                 });
 
             modelBuilder.Entity("OpenPortal.Identity.Domain.Users.ApplicationUser", b =>

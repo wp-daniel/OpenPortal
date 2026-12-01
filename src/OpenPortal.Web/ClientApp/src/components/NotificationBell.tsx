@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CheckCheck, Loader2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { accessKeys } from '@/api/access'
 import { notificationKeys, notificationsApi } from '@/api/notifications'
 import type { PortalNotification } from '@/api/types'
 import { Button } from '@/components/ui/button'
@@ -45,9 +46,12 @@ export function NotificationBell() {
   // Undefined until the first answer: only a change after that is news.
   useNewNotificationToast(count.data === undefined ? undefined : count.data.latestAtUtc)
 
-  // Something new arrived: the open list should show it too.
+  // A new notice can mean the applications shown on Home have changed.
   useEffect(() => {
     void queryClient.invalidateQueries({ queryKey: notificationKeys.latest })
+    if (count.data?.latestAtUtc) {
+      void queryClient.invalidateQueries({ queryKey: accessKeys.launchpad })
+    }
   }, [count.data?.latestAtUtc, queryClient])
 
   const markAllRead = useMutation({

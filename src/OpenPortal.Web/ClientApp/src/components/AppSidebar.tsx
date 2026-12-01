@@ -93,7 +93,7 @@ const adminBranches: readonly NavBranch[] = [
     icon: ShieldCheck,
     children: [
       { to: '/admin/users', labelKey: 'nav.users', page: 'users' },
-      { to: '/admin/invitations', labelKey: 'nav.invitations', page: 'users' },
+      { to: '/admin/invitations', labelKey: 'nav.invitations', page: 'users.invite' },
       { to: '/admin/groups', labelKey: 'nav.groups', page: 'groups' },
       { to: '/admin/organizations', labelKey: 'nav.organizations', page: 'organizations' },
       { to: '/admin/access', labelKey: 'nav.access', page: 'access' },
