@@ -26,6 +26,7 @@ internal sealed class OrganizationService : IOrganizationService
     private readonly IAuditTrail _audit;
     private readonly INotifier _notifier;
     private readonly IDomainOwnershipVerifier _domains;
+    private readonly AccessLogoutOutbox _logoutOutbox;
 
     public OrganizationService(
         AccessDbContext db,
@@ -36,9 +37,11 @@ internal sealed class OrganizationService : IOrganizationService
         IClock clock,
         IAuditTrail audit,
         INotifier notifier,
-        IDomainOwnershipVerifier domains)
+        IDomainOwnershipVerifier domains,
+        AccessLogoutOutbox logoutOutbox)
     {
         _domains = domains;
+        _logoutOutbox = logoutOutbox;
         _db = db;
         _clients = clients;
         _directory = directory;
@@ -282,9 +285,7 @@ internal sealed class OrganizationService : IOrganizationService
         var members = organization.Members.Select(member => member.UserId).ToList();
 
         _db.Organizations.Remove(organization);
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await RevokeOrganizationSessionsAsync(members, cancellationToken).ConfigureAwait(false);
+        await SaveAndRevokeOrganizationSessionsAsync(members, cancellationToken).ConfigureAwait(false);
 
         await _audit.RecordAsync(
                 AuditEvent.Succeeded(
@@ -387,9 +388,7 @@ internal sealed class OrganizationService : IOrganizationService
 
         if (organization!.RemoveMember(userId))
         {
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            await RevokeOrganizationSessionsAsync([userId], cancellationToken).ConfigureAwait(false);
+            await SaveAndRevokeOrganizationSessionsAsync([userId], cancellationToken).ConfigureAwait(false);
 
             await _audit.RecordAsync(
                     AuditEvent.Succeeded(
@@ -660,10 +659,13 @@ internal sealed class OrganizationService : IOrganizationService
         return domain is null ? (organization, null, AccessErrors.OrganizationDomainNotFound) : (organization, domain, null);
     }
 
-    /// <summary>
-    /// Ends the sessions the users hold in the applications that work per organization, so a token naming an
-    /// organization they left cannot be refreshed into one more access token. Their sessions elsewhere stay.
-    /// </summary>
+    private Task SaveAndRevokeOrganizationSessionsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
+        _logoutOutbox.CommitAsync(async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await RevokeOrganizationSessionsAsync(userIds, cancellationToken).ConfigureAwait(false);
+        }, cancellationToken);
+
     private async Task RevokeOrganizationSessionsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
     {
         if (userIds.Count == 0)

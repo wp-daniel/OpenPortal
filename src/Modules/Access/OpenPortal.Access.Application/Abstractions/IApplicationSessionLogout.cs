@@ -1,7 +1,9 @@
+using OpenPortal.SharedKernel.Messaging;
+
 namespace OpenPortal.Access.Application.Abstractions;
 
-/// <summary>Queues logout for the affected user sessions before their OIDC authorizations are revoked.</summary>
+/// <summary>Captures logout notices from the affected OIDC authorizations before they are revoked.</summary>
 public interface IApplicationSessionLogout
 {
-    Task NotifyAsync(string? subject, string? clientKey, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OutboxMessageDraft>> PrepareAsync(string? subject, string? clientKey, CancellationToken cancellationToken);
 }

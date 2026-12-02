@@ -58,6 +58,7 @@ public static class AccessModuleServiceCollectionExtensions
         services.TryAddSingleton<OpenPortal.SharedKernel.Jobs.IJobRegistry, OpenPortal.SharedKernel.Jobs.JobRegistry>();
 
         services.AddScoped<OidcClientRegistry>();
+        services.AddScoped<AccessLogoutOutbox>();
         services.AddScoped<AccessQueries>();
         services.AddScoped<GroupGraph>();
         services.AddDataProtection();

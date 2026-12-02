@@ -22,7 +22,11 @@ public interface IOutbox
 /// <param name="Type">Which <see cref="IOutboxHandler"/> delivers it (e.g. <c>email</c>).</param>
 /// <param name="Payload">What the handler needs, usually JSON. Never store a secret the handler could look up instead.</param>
 /// <param name="Description">A short label shown to administrators in the delivery queue (a recipient, an address).</param>
-public sealed record OutboxMessageDraft(string Type, string Payload, string? Description = null);
+public sealed record OutboxMessageDraft(string Type, string Payload, string? Description = null)
+{
+    /// <summary>An optional stable ID for forwarding an already persisted event without enqueueing it twice.</summary>
+    public Guid? MessageId { get; init; }
+}
 
 /// <summary>Delivers the outbox messages of one type. Throwing schedules another attempt.</summary>
 public interface IOutboxHandler

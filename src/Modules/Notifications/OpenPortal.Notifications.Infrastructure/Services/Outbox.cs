@@ -91,10 +91,16 @@ internal sealed class Outbox : IOutbox
 
         var now = _clock.UtcNow;
         var rows = new List<OutboxMessage>(messages.Count);
+        var stableIds = new HashSet<Guid>();
 
         foreach (var draft in messages)
         {
-            var created = OutboxMessage.Create(Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
+            if (draft.MessageId is { } id && !stableIds.Add(id))
+            {
+                continue;
+            }
+
+            var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
             if (created.IsFailure)
             {
                 // A caller bug, not a delivery problem: fail loudly in development and tests.
@@ -107,6 +113,18 @@ internal sealed class Outbox : IOutbox
         await using (var scope = _scopes.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            if (stableIds.Count > 0)
+            {
+                var existing = await db.OutboxMessages.Where(row => stableIds.Contains(row.Id))
+                    .Select(row => row.Id).ToHashSetAsync(cancellationToken).ConfigureAwait(false);
+                rows.RemoveAll(row => existing.Contains(row.Id));
+            }
+
+            if (rows.Count == 0)
+            {
+                return;
+            }
+
             db.OutboxMessages.AddRange(rows);
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }

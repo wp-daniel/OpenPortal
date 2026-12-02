@@ -462,9 +462,7 @@ internal sealed class AccessAdministrationService : IAccessAdministrationService
                 .ConfigureAwait(false);
 
             _db.GroupGrants.Remove(grant);
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            await _access.RevokeIfNoLongerAllowedAsync(application, members, cancellationToken).ConfigureAwait(false);
+            await _access.SaveAndRevokeAsync([application], members, cancellationToken).ConfigureAwait(false);
 
             await _audit.RecordAsync(
                     AuditEvent.Succeeded(

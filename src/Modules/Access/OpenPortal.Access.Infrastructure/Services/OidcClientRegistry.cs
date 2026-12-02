@@ -4,6 +4,7 @@ using OpenIddict.Abstractions;
 using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain.Applications;
+using OpenPortal.Access.Infrastructure.Persistence;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace OpenPortal.Access.Infrastructure.Services;
@@ -24,19 +25,25 @@ internal sealed class OidcClientRegistry
     private readonly IOpenIddictTokenManager _tokens;
     private readonly PortalApplicationManager _manager;
     private readonly IApplicationSessionLogout _logout;
+    private readonly AccessDbContext _db;
+    private readonly AccessLogoutOutbox _outbox;
 
     public OidcClientRegistry(
         IOpenIddictApplicationManager applications,
         IOpenIddictAuthorizationManager authorizations,
         IOpenIddictTokenManager tokens,
         PortalApplicationManager manager,
-        IApplicationSessionLogout logout)
+        IApplicationSessionLogout logout,
+        AccessDbContext db,
+        AccessLogoutOutbox outbox)
     {
         _manager = manager;
         _applications = applications;
         _authorizations = authorizations;
         _tokens = tokens;
         _logout = logout;
+        _db = db;
+        _outbox = outbox;
     }
 
     /// <summary>The OpenIddict application property carrying the back-channel logout URI, read by the host.</summary>
@@ -179,7 +186,10 @@ internal sealed class OidcClientRegistry
     /// <paramref name="userIds"/> is null, for everyone. A revoked refresh token cannot be redeemed, so the
     /// application loses the session at the next refresh at the latest.
     /// </summary>
-    public async Task RevokeAsync(string clientId, IEnumerable<Guid>? userIds, CancellationToken cancellationToken)
+    public Task RevokeAsync(string clientId, IEnumerable<Guid>? userIds, CancellationToken cancellationToken) =>
+        CommitUnlessInTransactionAsync(() => RevokeClientAsync(clientId, userIds, cancellationToken), cancellationToken);
+
+    private async Task RevokeClientAsync(string clientId, IEnumerable<Guid>? userIds, CancellationToken cancellationToken)
     {
         var client = await _applications.FindByClientIdAsync(clientId, cancellationToken).ConfigureAwait(false);
         if (client is null)
@@ -193,20 +203,23 @@ internal sealed class OidcClientRegistry
 
         foreach (var subject in subjects)
         {
-            await _logout.NotifyAsync(subject, clientKey, cancellationToken).ConfigureAwait(false);
-            await _authorizations.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
-            await _tokens.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
+            await RevokeSubjectAsync(subject, clientKey, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>Revokes every authorization and token issued to the user, in every application.</summary>
-    public async Task RevokeUserAsync(Guid userId, CancellationToken cancellationToken)
-    {
-        var subject = userId.ToString();
+    public Task RevokeUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        CommitUnlessInTransactionAsync(() => RevokeSubjectAsync(userId.ToString(), null, cancellationToken), cancellationToken);
 
-        await _logout.NotifyAsync(subject, null, cancellationToken).ConfigureAwait(false);
-        await _authorizations.RevokeAsync(subject, client: null, status: null, type: null, cancellationToken).ConfigureAwait(false);
-        await _tokens.RevokeAsync(subject, client: null, status: null, type: null, cancellationToken).ConfigureAwait(false);
+    private Task CommitUnlessInTransactionAsync(Func<Task> revoke, CancellationToken cancellationToken) =>
+        _db.Database.CurrentTransaction is null ? _outbox.CommitAsync(revoke, cancellationToken) : revoke();
+
+    private async Task RevokeSubjectAsync(string? subject, string? clientKey, CancellationToken cancellationToken)
+    {
+        var notices = await _logout.PrepareAsync(subject, clientKey, cancellationToken).ConfigureAwait(false);
+        await _outbox.StageAsync(notices, cancellationToken).ConfigureAwait(false);
+        await _authorizations.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
+        await _tokens.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
     }
 
     private static void Describe(OpenIddictApplicationDescriptor descriptor, PortalApplication application)
