@@ -683,9 +683,6 @@ h1 {
   line-height: 1.03;
 }
 .footer-cta:is([data-hover-light], :focus-visible, html:not(.custom-cursor) :hover) { color: #f4f3ef; }
-.footer-cta[data-hover-light] {
-  background-image: radial-gradient(circle at var(--pointer-x) var(--pointer-y), rgb(255 255 255 / 10%), transparent 90px);
-}
 .footer-arrow {
   display: grid;
   flex: none;
@@ -895,15 +892,23 @@ body:has(> .loupe-layer .loupe:not([hidden])) .footer-main {
 }
 
 .magnetic-cursor { position: fixed; inset: 0; z-index: 100; mix-blend-mode: difference; pointer-events: none; visibility: hidden; }
-.cursor-ring, .cursor-dot { position: absolute; left: 0; top: 0; pointer-events: none; }
+.cursor-light, .cursor-ring, .cursor-dot { position: absolute; left: 0; top: 0; pointer-events: none; }
+[data-cursor-pulled] { translate: var(--cursor-pull, none); }
 .cursor-ring { border: 1px solid rgb(255 255 255 / 70%); }
 .cursor-ring.is-hovered {
   background: radial-gradient(circle at var(--light-x) var(--light-y), rgb(255 255 255 / 7%), transparent 45px);
 }
-.cursor-ring.is-hovered::after {
+.cursor-light.is-hovered {
+  background: radial-gradient(circle at var(--light-x) var(--light-y), rgb(255 255 255 / 10%), transparent 90px);
+}
+.cursor-ring.is-hovered::after, .cursor-light.is-hovered::after {
   content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px;
   background: radial-gradient(circle at var(--light-x) var(--light-y), rgb(255 255 255 / 55%), transparent 36px);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.cursor-light.is-hovered::after {
+  inset: 0;
+  background: radial-gradient(circle at var(--light-x) var(--light-y), rgb(255 255 255 / 45%), transparent 85px);
 }
 .cursor-dot { width: 5px; height: 5px; border-radius: 50%; background: white; }
 .cursor-confetti { position: fixed; z-index: 101; pointer-events: none; }
