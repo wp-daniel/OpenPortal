@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/OpenPortal.SampleApp/OpenPortal.SampleApp.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/OpenPortal.Client/OpenPortal.Client.csproj" />
     <Project Path="src/OpenPortal.Migrations.PostgreSql/OpenPortal.Migrations.PostgreSql.csproj" />

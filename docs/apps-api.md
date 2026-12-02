@@ -66,18 +66,26 @@ portal session, never opens these endpoints.
 - **Back-channel logout.** Give the application a *back-channel logout URI* (application dialog; the
   `OpenPortal.Client` package announces `/signout-backchannel` and maps it with
   `app.MapOpenPortalBackChannelLogout()`). When a user signs out of the portal, an administrator signs them out
-  or their access ends, the portal posts a signed `logout_token` (OpenID Connect Back-Channel Logout 1.0, `typ`
+  everywhere or their access ends, the portal posts a signed `logout_token` (OpenID Connect Back-Channel Logout 1.0, `typ`
   `logout+jwt`) to it; delivery is queued and retried. The package then rejects that user's cookie on the next
   request and, with `RevokeTokensOnSignOut`, revokes its refresh token when the user signs out locally.
+  Add a client ID to `Oidc:SessionLogoutClients` once its back-channel endpoint handles `sid`. For these clients a
+  browser sign-in gets its own `sid`, and ending that portal session revokes its tokens and sends logout scoped to
+  that session. An application grant withdrawal still ends all of the user's sessions for that application.
 - **Sign-out from the application** goes to `/connect/endsession` with `id_token_hint`; without the hint the
   portal asks the user to confirm, so a link elsewhere cannot sign anyone out.
 - **Revocation and introspection**: `/connect/revoke` (any client) and `/connect/introspect` (confidential
   clients). Access tokens are signed JWTs (not encrypted): an application's own API validates them with
-  `services.AddAuthentication().AddOpenPortalApiAuthentication(configuration)` against the keys published in
-  `/.well-known/openid-configuration`.
+  `services.AddAuthentication().AddOpenPortalApiAuthentication(configuration)` against the published keys. User access
+  tokens name the client id as their API audience by default. To share one API across known clients, set
+  `Oidc:ApplicationAudiences:<client-id>` for each client, `OpenPortal:ApiAudience` on the API, and pass the allowed
+  client IDs to `AddOpenPortalApiAuthentication`. Portal management tokens use `urn:openportal:application-api`.
+  During a rolling upgrade `OpenPortal:AllowLegacyAccessTokensWithoutAudience` can temporarily accept older audience-less
+  access tokens. The API continues to enforce the audience of tokens that carry one.
 - **Step-up.** Tokens carry `amr` (`pwd`, `mfa`, `hwk`, `user`). Ask for `acr_values=mfa` to require a second
-  factor: a user signed in with a password alone is sent to verify one, or the request fails with
-  `unmet_authentication_requirements` under `prompt=none`.
+  factor. A user with an enrolled factor and a password-only session verifies TOTP or uses a passkey, then returns to
+  the original request. The ID token carries `acr=mfa`. With `prompt=none`, a challenge returns
+  `unmet_authentication_requirements`. An installation can require MFA for selected client IDs with `Oidc:RequireMultiFactorFor`.
 - **Public clients** (single-page or mobile apps) are chosen when the application is created: PKCE, no secret, no
   application API.
 

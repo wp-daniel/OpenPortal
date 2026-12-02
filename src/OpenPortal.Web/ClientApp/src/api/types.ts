@@ -191,6 +191,7 @@ export interface UserSummary extends UserDetails {
   readonly displayName: string
   readonly emailConfirmed: boolean
   readonly isLockedOut: boolean
+  readonly isSuspended: boolean
   readonly lockoutEndUtc: string | null
   readonly createdAtUtc: string
   readonly isAdministrator: boolean

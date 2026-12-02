@@ -230,7 +230,7 @@ internal sealed class IdentityPersonalAccessTokenService : IPersonalAccessTokenS
 
         // The account must still be one that may sign in: not locked out, approved, confirmed, not leaving.
         if (user is null
-            || user.DeletionScheduledAtUtc is not null
+            || user.IsSuspended || user.DeletionScheduledAtUtc is not null
             || await _userManager.IsLockedOutAsync(user).ConfigureAwait(false)
             || !await _signInManager.CanSignInAsync(user).ConfigureAwait(false))
         {

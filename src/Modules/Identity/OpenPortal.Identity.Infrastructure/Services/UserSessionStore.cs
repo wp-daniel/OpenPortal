@@ -178,7 +178,8 @@ internal sealed partial class UserSessionTicketStore : ITicketStore
 
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-        var session = await db.UserSessions.FirstOrDefaultAsync(row => row.Id == key, cancellationToken).ConfigureAwait(false);
+        var session = await db.UserSessions.FirstOrDefaultAsync(row => row.Id == key
+            && db.Users.Any(user => user.Id == row.UserId && !user.IsSuspended), cancellationToken).ConfigureAwait(false);
         var now = _clock.UtcNow;
 
         if (session is null || !session.IsActiveAt(now))

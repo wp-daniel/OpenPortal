@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <UserSecretsId>OpenPortal.SampleApp</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/OpenPortal.Client/OpenPortal.Client.csproj" />
+  </ItemGroup>
+</Project>

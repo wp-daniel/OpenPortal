@@ -174,7 +174,7 @@ public sealed class AuthController : ControllerBase
         // ends only itself.
         if (_currentUser.UserId is { } userId && _currentUser.ImpersonatorId is null)
         {
-            await _logout.NotifyAsync(userId, cancellationToken).ConfigureAwait(false);
+            await _logout.SignOutAsync(userId, _currentUser.SessionId, cancellationToken).ConfigureAwait(false);
         }
 
         await _authentication.SignOutAsync(cancellationToken).ConfigureAwait(false);

@@ -37,4 +37,6 @@ public interface ITwoFactorPolicy
     /// (counting only the methods the portal has on).
     /// </summary>
     Task<bool> IsSetupRequiredAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<bool> HasSecondFactorAsync(Guid userId, CancellationToken cancellationToken);
 }

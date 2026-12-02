@@ -244,12 +244,34 @@ public sealed class PasskeyTests : IClassFixture<OpenPortalFactory>
         {
         }
 
-        using var authorize = await browser.GetAsync(
-            $"/connect/authorize?client_id={clientId}&response_type=code&redirect_uri={Uri.EscapeDataString(Scenario.RedirectUri)}"
-            + "&scope=openid&state=s&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&acr_values=mfa");
+        var authorizeUrl = $"/connect/authorize?client_id={clientId}&response_type=code&redirect_uri={Uri.EscapeDataString(Scenario.RedirectUri)}"
+            + "&scope=openid&state=s&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&acr_values=mfa";
+        using var authorize = await browser.GetAsync(authorizeUrl);
 
         authorize.StatusCode.ShouldBe(HttpStatusCode.Found);
         authorize.Headers.Location!.ToString().ShouldContain("/access-denied?reason=mfa");
+
+        browser.Http.DefaultRequestHeaders.Add("Origin", SoftwareAuthenticator.Origin);
+        var authenticator = new SoftwareAuthenticator();
+        await RegisterAsync(browser, authenticator, "App step-up");
+        using var stepUp = await browser.GetAsync(authorizeUrl);
+        stepUp.Headers.Location!.ToString().ShouldStartWith("/sign-in?reauth=1&mfa=1&returnUrl=");
+
+        await PasskeySignInAsync(browser, authenticator);
+        using var resumed = await browser.GetAsync(authorizeUrl);
+        var code = System.Web.HttpUtility.ParseQueryString(resumed.Headers.Location!.Query)["code"];
+        code.ShouldNotBeNullOrWhiteSpace();
+        using var issued = await Scenario.TokenAsync(_factory, new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["code"] = code!,
+            ["redirect_uri"] = Scenario.RedirectUri,
+            ["client_id"] = clientId,
+            ["client_secret"] = secret,
+            ["code_verifier"] = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+        });
+        var upgraded = await Scenario.JsonAsync(issued, HttpStatusCode.OK);
+        Scenario.ReadJwtPayload(upgraded.GetProperty("id_token").GetString()!).GetProperty("acr").GetString().ShouldBe("mfa");
     }
 
     private static IReadOnlyList<string?> Amr(JsonElement payload) =>

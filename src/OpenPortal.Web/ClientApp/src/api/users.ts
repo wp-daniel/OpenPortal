@@ -58,6 +58,8 @@ export const userAdminApi = {
 
   /** Lets a self-registered account that waits for approval sign in (to reject it, delete it). */
   approve: (userId: string) => api.post<UserSummary>(`/api/admin/users/${userId}/approve`),
+  setSuspension: (userId: string, suspended: boolean) =>
+    api.put<void>(`/api/admin/users/${userId}/suspension`, { suspended }),
 
   /** Deletes the account, its group memberships and its application grants. */
   remove: (userId: string) => api.delete<void>(`/api/admin/users/${userId}`),

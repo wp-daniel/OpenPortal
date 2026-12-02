@@ -48,6 +48,37 @@ test('a user requests access and a renewal from Home and an administrator approv
   }
 })
 
+test('an administrator can suspend and reactivate an account from the users list', async ({ browser, page }) => {
+  const memberEmail = 'browser-suspension@example.test'
+  await signIn(page, admin)
+  await create(page.request, '/api/admin/users', {
+    email: memberEmail, password, firstName: 'Suspension', lastName: 'Test', isAdministrator: false,
+  })
+
+  const memberContext = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  try {
+    const member = await memberContext.newPage()
+    await signIn(member, memberEmail)
+    await page.goto('/admin/users')
+    const row = page.getByRole('row').filter({ hasText: memberEmail })
+
+    await row.getByRole('button', { name: 'Actions' }).click()
+    await page.getByRole('menuitem', { name: 'Suspend account' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Suspend account' }).click()
+    await expect(row.getByText('Suspended', { exact: true })).toBeVisible()
+    await member.reload()
+    await expect(member).toHaveURL(/\/sign-in$/)
+
+    await row.getByRole('button', { name: 'Actions' }).click()
+    await page.getByRole('menuitem', { name: 'Reactivate account' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Reactivate account' }).click()
+    await expect(row.getByText('Unconfirmed', { exact: true })).toBeVisible()
+    await signIn(member, memberEmail)
+  } finally {
+    await memberContext.close()
+  }
+})
+
 async function signIn(page: Page, email: string) {
   await page.goto('/sign-in')
   await page.getByLabel('Email').fill(email)

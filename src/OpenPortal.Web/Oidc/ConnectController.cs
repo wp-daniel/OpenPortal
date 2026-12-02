@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Security.Claims;
 using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Authentication;
@@ -51,6 +52,9 @@ namespace OpenPortal.Web.Oidc;
 [AllowDuringTwoFactorSetup]
 public sealed class ConnectController : ControllerBase
 {
+    internal const string UserInfoAudience = "urn:openportal:userinfo";
+    internal const string AuthenticationContextClaim = "acr";
+    private const string StoredSessionClaim = "openportal_session_id";
     /// <summary>The claim carrying group names (not in OpenIddict's constants; the name most applications expect).</summary>
     public const string GroupsClaim = "groups";
 
@@ -93,6 +97,7 @@ public sealed class ConnectController : ControllerBase
     private readonly Microsoft.AspNetCore.Antiforgery.IAntiforgery _antiforgery;
     private readonly IOrganizationAutoJoin _autoJoin;
     private readonly IClock _clock;
+    private readonly OidcServerOptions _oidc;
 
     public ConnectController(
         IAccessEvaluator access,
@@ -106,9 +111,11 @@ public sealed class ConnectController : ControllerBase
         BackChannelLogoutNotifier logout,
         Microsoft.AspNetCore.Antiforgery.IAntiforgery antiforgery,
         IOrganizationAutoJoin autoJoin,
-        IClock clock)
+        IClock clock,
+        OidcServerOptions oidc)
     {
         _clock = clock;
+        _oidc = oidc;
         _autoJoin = autoJoin;
         _twoFactor = twoFactor;
         _logout = logout;
@@ -129,16 +136,22 @@ public sealed class ConnectController : ControllerBase
             : decision;
 
     /// <summary>
-    /// The parameters of this authorization request, to come back to it after a page of the portal, without a prompt
-    /// and without <c>max_age=0</c> (both mean "sign in anew", which coming back must not ask again), nor
-    /// <paramref name="excluded"/>.
+    /// Keeps the consent prompt across redirects while removing prompts already handled by signing in again.
     /// </summary>
-    private List<KeyValuePair<string, StringValues>> ReplayedParameters(params string[] excluded) =>
-        (Request.HasFormContentType ? Request.Form.AsEnumerable() : Request.Query.AsEnumerable())
+    private List<KeyValuePair<string, StringValues>> ReplayedParameters(params string[] excluded)
+    {
+        var parameters = (Request.HasFormContentType ? Request.Form.AsEnumerable() : Request.Query.AsEnumerable())
             .Where(pair => pair.Key != Parameters.Prompt
                 && !(pair.Key == Parameters.MaxAge && pair.Value == "0")
                 && !excluded.Contains(pair.Key, StringComparer.Ordinal))
             .ToList();
+        if (HttpContext.GetOpenIddictServerRequest()?.HasPromptValue(PromptValues.Consent) == true)
+        {
+            parameters.Add(new(Parameters.Prompt, PromptValues.Consent));
+        }
+
+        return parameters;
+    }
 
     /// <summary>This authorization request again, without what asked to sign in anew.</summary>
     private string ThisRequest() => Request.PathBase + Request.Path + QueryString.Create(ReplayedParameters());
@@ -175,7 +188,8 @@ public sealed class ConnectController : ControllerBase
 
         // The application wants the person to prove who they are again (prompt=login, or a sign-in older than its
         // max_age). The session is kept until they do: a link any site can open must not sign anyone out.
-        if (request.HasPromptValue(PromptValues.Login) || IsTooOld(request, authenticatedAt))
+        if (request.HasPromptValue(PromptValues.Login) || request.HasPromptValue(PromptValues.SelectAccount)
+            || IsTooOld(request, authenticatedAt))
         {
             if (request.HasPromptValue(PromptValues.None))
             {
@@ -188,6 +202,11 @@ public sealed class ConnectController : ControllerBase
         var user = await FindUserAsync(session.Principal, cancellationToken).ConfigureAwait(false);
         if (user is null || !user.IsActive)
         {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Refuse(Errors.LoginRequired, "The user no longer has an active session.");
+            }
+
             // The cookie outlived the account (deleted or locked out). Start over at the sign-in page.
             return Challenge(
                 new AuthenticationProperties { RedirectUri = Request.PathBase + Request.Path + Request.QueryString },
@@ -240,7 +259,7 @@ public sealed class ConnectController : ControllerBase
 
         // The application asked for a two-factor sign-in (acr_values=mfa) and this session had only one.
         var methods = SessionAuthentication.Methods(session.Principal);
-        if (request.GetAcrValues().Contains(MultiFactorAcr, StringComparer.Ordinal)
+        if ((RequiresMultiFactor(request.ClientId!) || request.GetAcrValues().Contains(MultiFactorAcr, StringComparer.Ordinal))
             && !methods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
             await _audit.RecordAsync(
@@ -256,8 +275,7 @@ public sealed class ConnectController : ControllerBase
                 return Refuse(UnmetAuthenticationRequirements, "The application requires a sign-in with two factors.");
             }
 
-            var clientName = Uri.EscapeDataString(request.ClientId ?? string.Empty);
-            return Redirect($"{Request.PathBase}/access-denied?reason=mfa&client={clientName}");
+            return await RequireMultiFactorAsync(user.Id, request.ClientId!, ThisRequest(), cancellationToken).ConfigureAwait(false);
         }
 
         var decision = await _access.EvaluateAsync(user.Id, request.ClientId!, cancellationToken).ConfigureAwait(false);
@@ -272,6 +290,11 @@ public sealed class ConnectController : ControllerBase
                 .ConfigureAwait(false);
 
             PortalTelemetry.ApplicationSignIns.Add(1, new KeyValuePair<string, object?>("outcome", "access_denied"));
+
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Refuse(Errors.AccessDenied, "The user does not have access to this application.");
+            }
 
             // A page of the portal rather than an error sent back to the application: the user is better off
             // being told plainly, and the application has nothing useful to do with "access_denied" anyway.
@@ -319,6 +342,11 @@ public sealed class ConnectController : ControllerBase
                         cancellationToken)
                     .ConfigureAwait(false);
 
+                if (request.HasPromptValue(PromptValues.None))
+                {
+                    return Refuse(Errors.AccessDenied, "The user does not have access to the requested organization.");
+                }
+
                 var denied = Uri.EscapeDataString(decision.ApplicationName ?? request.ClientId ?? string.Empty);
                 return Redirect($"{Request.PathBase}/access-denied?app={denied}&reason=organization");
         }
@@ -339,8 +367,7 @@ public sealed class ConnectController : ControllerBase
                 return Refuse(UnmetAuthenticationRequirements, "The organization requires a sign-in with two factors.");
             }
 
-            var clientName = Uri.EscapeDataString(request.ClientId ?? string.Empty);
-            return Redirect($"{Request.PathBase}/access-denied?reason=mfa&client={clientName}");
+            return await RequireMultiFactorAsync(user.Id, request.ClientId!, ThisRequest(), cancellationToken).ConfigureAwait(false);
         }
 
         decision = WithOrganizationRoles(decision, organization);
@@ -353,6 +380,7 @@ public sealed class ConnectController : ControllerBase
         var scopes = request.GetScopes().Where(scope => !ApplicationApiScopes.IsKnown(scope));
         var profile = await _users.FindClaimsProfileAsync(user.Id, cancellationToken).ConfigureAwait(false);
         var identity = BuildIdentity(user, profile, scopes, decision, organization.Organization, methods, authenticatedAt);
+        SetUserResources(identity, request.ClientId!);
 
         // A permanent authorization ties the refresh tokens to (user, client), which is what revocation
         // targets when access is withdrawn.
@@ -361,7 +389,7 @@ public sealed class ConnectController : ControllerBase
 
         // A third party's application asks the person first: once (a lasting authorization remembers the answer), or
         // again when it says prompt=consent. The portal's consent page posts the request back with the answer.
-        if (decision.RequireConsent && (existing is null || request.HasPromptValue(PromptValues.Consent)))
+        if ((decision.RequireConsent && existing is null) || request.HasPromptValue(PromptValues.Consent))
         {
             var answer = HttpMethods.IsPost(Request.Method) && Request.HasFormContentType
                 && await _antiforgery.IsRequestValidAsync(HttpContext).ConfigureAwait(false)
@@ -403,13 +431,14 @@ public sealed class ConnectController : ControllerBase
         }
 
         var authorization = existing
-            ?? await _authorizations.CreateAsync(
-                identity,
-                user.Id.ToString(),
-                clientKey!,
-                AuthorizationTypes.Permanent,
-                identity.GetScopes(),
-                cancellationToken).ConfigureAwait(false);
+            ?? await CreateAuthorizationAsync(user.Id, clientKey!, identity, cancellationToken).ConfigureAwait(false);
+
+        if (_logout.UsesSessionLogout(request.ClientId!) && HttpContext.Items[SessionItems.CurrentSessionId] is string sessionKey)
+        {
+            var sid = BackChannelLogoutNotifier.SessionId(sessionKey);
+            identity.SetClaim(StoredSessionClaim, sid);
+            authorization = await SessionAuthorizationAsync(user.Id, clientKey!, sid, identity, cancellationToken).ConfigureAwait(false);
+        }
 
         identity.SetAuthorizationId(await _authorizations.GetIdAsync(authorization, cancellationToken).ConfigureAwait(false));
 
@@ -497,12 +526,12 @@ public sealed class ConnectController : ControllerBase
         }
 
         // An organization that started requiring two factors ends the sessions opened with one.
-        if (organization.RequireMultiFactor
+        if ((organization.RequireMultiFactor || RequiresMultiFactor(request.ClientId!))
             && !stored.Principal!.GetClaims(AuthenticationMethods.ClaimType).Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
             await RecordRefusalAsync(userId, user.Email, request.ClientId!, decision.ApplicationName, "organization_mfa_required", cancellationToken).ConfigureAwait(false);
 
-            return Refuse(Errors.InvalidGrant, "The organization now requires a sign-in with two factors.");
+            return Refuse(Errors.InvalidGrant, "This application now requires a sign-in with two factors.");
         }
 
         decision = WithOrganizationRoles(decision, organization);
@@ -523,6 +552,10 @@ public sealed class ConnectController : ControllerBase
                     ? DateTimeOffset.FromUnixTimeSeconds(seconds)
                     : null);
         identity.SetAuthorizationId(stored.Principal!.GetAuthorizationId());
+        identity.SetClaim(StoredSessionClaim, stored.Principal.GetClaim(StoredSessionClaim))
+            .SetClaim(BackChannelLogoutNotifier.SessionClaim, stored.Principal.GetClaim(StoredSessionClaim));
+        identity.SetDestinations(claim => DestinationsFor(claim, identity));
+        SetUserResources(identity, request.ClientId!);
 
         PortalTelemetry.TokensIssued.Add(1, new KeyValuePair<string, object?>("grant", request.GrantType));
 
@@ -632,26 +665,22 @@ public sealed class ConnectController : ControllerBase
         }
 
         var methods = SessionAuthentication.Methods(session.Principal);
-        if (organization.RequireMultiFactor && !methods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
+        if ((organization.RequireMultiFactor || RequiresMultiFactor(clientId))
+            && !methods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
-            return Redirect($"{Request.PathBase}/access-denied?reason=mfa&client={Uri.EscapeDataString(clientId)}");
+            return await RequireMultiFactorAsync(user.Id, clientId, here, cancellationToken).ConfigureAwait(false);
         }
 
         decision = WithOrganizationRoles(decision, organization);
         var profile = await _users.FindClaimsProfileAsync(user.Id, cancellationToken).ConfigureAwait(false);
         var identity = BuildIdentity(user, profile, scopes, decision, organization.Organization, methods, SessionAuthentication.AuthenticatedAt(session.Principal));
+        SetUserResources(identity, clientId);
 
         var client = await _applications.FindByClientIdAsync(clientId, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The client of a pending device request cannot be found.");
         var clientKey = await _applications.GetIdAsync(client, cancellationToken).ConfigureAwait(false);
         var authorization = await FindAuthorizationAsync(user.Id, clientKey!, identity.GetScopes(), cancellationToken).ConfigureAwait(false)
-            ?? await _authorizations.CreateAsync(
-                identity,
-                user.Id.ToString(),
-                clientKey!,
-                AuthorizationTypes.Permanent,
-                identity.GetScopes(),
-                cancellationToken).ConfigureAwait(false);
+            ?? await CreateAuthorizationAsync(user.Id, clientKey!, identity, cancellationToken).ConfigureAwait(false);
 
         identity.SetAuthorizationId(await _authorizations.GetIdAsync(authorization, cancellationToken).ConfigureAwait(false));
 
@@ -677,7 +706,7 @@ public sealed class ConnectController : ControllerBase
     [Produces("application/json")]
     public async Task<IActionResult> UserInfoAsync(CancellationToken cancellationToken)
     {
-        if (!Guid.TryParse(User.GetClaim(Claims.Subject), out var userId)
+        if (!User.HasAudience(UserInfoAudience) || !Guid.TryParse(User.GetClaim(Claims.Subject), out var userId)
             || await _users.FindAsync(userId, cancellationToken).ConfigureAwait(false) is not { IsActive: true, DeletionScheduled: false } user)
         {
             return Challenge(
@@ -777,7 +806,7 @@ public sealed class ConnectController : ControllerBase
             // A support session ends itself only; it never signs the account holder out of their applications.
             if (Guid.TryParse(userId, out var id) && session.Principal?.FindFirst(PortalClaimTypes.ImpersonatorId) is null)
             {
-                await _logout.NotifyAsync(id, cancellationToken).ConfigureAwait(false);
+                await _logout.SignOutAsync(id, HttpContext.Items[SessionItems.CurrentSessionId] as string, cancellationToken).ConfigureAwait(false);
             }
 
             await _authentication.SignOutAsync(cancellationToken).ConfigureAwait(false);
@@ -825,6 +854,7 @@ public sealed class ConnectController : ControllerBase
 
         IEnumerable<string> scopes = requested.IsEmpty ? decision.ApiScopes : requested;
         identity.SetScopes(scopes);
+        identity.SetResources(ApplicationTokens.Audience);
         identity.SetDestinations(_ => [Destinations.AccessToken]);
 
         PortalTelemetry.TokensIssued.Add(1, new KeyValuePair<string, object?>("grant", GrantTypes.ClientCredentials));
@@ -873,6 +903,56 @@ public sealed class ConnectController : ControllerBase
         return found;
     }
 
+    private async Task<object> SessionAuthorizationAsync(
+        Guid userId, string clientKey, string sid, ClaimsIdentity identity, CancellationToken cancellationToken)
+    {
+        await foreach (var authorization in _authorizations.FindAsync(userId.ToString(), clientKey, Statuses.Valid,
+                           AuthorizationTypes.AdHoc, identity.GetScopes(), cancellationToken).ConfigureAwait(false))
+        {
+            var properties = await _authorizations.GetPropertiesAsync(authorization, cancellationToken).ConfigureAwait(false);
+            if (properties.TryGetValue(BackChannelLogoutNotifier.SessionClaim, out var stored) && stored.GetString() == sid)
+            {
+                return authorization;
+            }
+        }
+
+        return await CreateAuthorizationAsync(userId, clientKey, identity, cancellationToken, sid).ConfigureAwait(false);
+    }
+
+    private ValueTask<object> CreateAuthorizationAsync(
+        Guid userId, string clientKey, ClaimsIdentity identity, CancellationToken cancellationToken, string? sid = null)
+    {
+        var descriptor = new OpenIddictAuthorizationDescriptor
+        {
+            ApplicationId = clientKey,
+            Subject = userId.ToString(),
+            Status = Statuses.Valid,
+            Type = sid is null ? AuthorizationTypes.Permanent : AuthorizationTypes.AdHoc,
+        };
+        descriptor.Scopes.UnionWith(identity.GetScopes());
+        if (_logout.Issuer() is { } issuer)
+        {
+            descriptor.Properties[BackChannelLogoutNotifier.IssuerProperty] = JsonSerializer.SerializeToElement(issuer);
+        }
+
+        if (sid is not null)
+        {
+            descriptor.Properties[BackChannelLogoutNotifier.SessionClaim] = JsonSerializer.SerializeToElement(sid);
+        }
+
+        return _authorizations.CreateAsync(descriptor, cancellationToken);
+    }
+
+    private void SetUserResources(ClaimsIdentity identity, string clientId) =>
+        identity.SetResources(UserInfoAudience, _oidc.ApplicationAudiences.GetValueOrDefault(clientId, clientId));
+
+    private bool RequiresMultiFactor(string clientId) => _oidc.RequireMultiFactorFor.Contains(clientId, StringComparer.Ordinal);
+
+    private async Task<IActionResult> RequireMultiFactorAsync(Guid userId, string clientId, string returnUrl, CancellationToken cancellationToken) =>
+        await _twoFactor.HasSecondFactorAsync(userId, cancellationToken).ConfigureAwait(false)
+            ? Redirect($"{Request.PathBase}/sign-in?reauth=1&mfa=1&returnUrl={Uri.EscapeDataString(returnUrl)}")
+            : Redirect($"{Request.PathBase}/access-denied?reason=mfa&client={Uri.EscapeDataString(clientId)}");
+
     private async Task RecordRefusalAsync(
         Guid userId,
         string? email,
@@ -918,9 +998,9 @@ public sealed class ConnectController : ControllerBase
         var granted = scopes.ToHashSet(StringComparer.Ordinal);
 
         identity.SetClaim(Claims.Subject, user.Id.ToString())
-            .SetClaim(Claims.Email, user.Email)
-            .SetClaim(Claims.Name, user.DisplayName)
-            .SetClaim(Claims.PreferredUsername, user.Email);
+            .SetClaim(Claims.Email, granted.Contains(Scopes.Email) ? user.Email : null)
+            .SetClaim(Claims.Name, granted.Contains(Scopes.Profile) ? user.DisplayName : null)
+            .SetClaim(Claims.PreferredUsername, granted.Contains(Scopes.Profile) ? user.Email : null);
 
         // Names, language, a verified address, phone and postal address: each only with the scope that releases it.
         foreach (var entry in StandardClaims.For(user, profile, granted.Contains))
@@ -950,6 +1030,10 @@ public sealed class ConnectController : ControllerBase
         // How the user signed in to the portal (RFC 8176), so an application can tell a two-factor sign-in apart.
         // Kept from the original sign-in on every refresh.
         identity.SetClaims(AuthenticationMethods.ClaimType, [.. authenticationMethods.Distinct(StringComparer.Ordinal)]);
+        if (identity.GetClaims(AuthenticationMethods.ClaimType).Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
+        {
+            identity.SetClaim(AuthenticationContextClaim, MultiFactorAcr);
+        }
 
         identity.SetScopes(granted);
         identity.SetDestinations(claim => DestinationsFor(claim, identity));
@@ -964,6 +1048,17 @@ public sealed class ConnectController : ControllerBase
     /// </summary>
     private static IEnumerable<string> DestinationsFor(Claim claim, ClaimsIdentity identity)
     {
+        if (claim.Type == StoredSessionClaim)
+        {
+            yield break;
+        }
+
+        if (claim.Type == BackChannelLogoutNotifier.SessionClaim)
+        {
+            yield return Destinations.IdentityToken;
+            yield break;
+        }
+
         yield return Destinations.AccessToken;
 
         var scope = claim.Type switch
@@ -976,7 +1071,7 @@ public sealed class ConnectController : ControllerBase
             _ => null,
         };
 
-        if (claim.Type is Claims.Subject or AuthenticationMethods.ClaimType or Claims.AuthenticationTime
+        if (claim.Type is Claims.Subject or AuthenticationMethods.ClaimType or Claims.AuthenticationTime or AuthenticationContextClaim
             || StandardClaims.Types.Contains(claim.Type, StringComparer.Ordinal)
             || (scope is not null && identity.HasScope(scope)))
         {

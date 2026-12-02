@@ -49,7 +49,7 @@ internal sealed class PortalSignInManager : SignInManager<ApplicationUser>
     {
         ArgumentNullException.ThrowIfNull(user);
 
-        if (user.PendingApproval
+        if (user.IsSuspended || user.PendingApproval
             || await _registration.AwaitsEmailConfirmationAsync(user, CancellationToken.None).ConfigureAwait(false))
         {
             return false;
@@ -61,6 +61,11 @@ internal sealed class PortalSignInManager : SignInManager<ApplicationUser>
     public override async Task<bool> IsTwoFactorEnabledAsync(ApplicationUser user) =>
         await base.IsTwoFactorEnabledAsync(user).ConfigureAwait(false)
         && await _settings.IsTwoFactorAvailableAsync(CancellationToken.None).ConfigureAwait(false);
+
+    internal bool RequireFreshMultiFactor { private get; set; }
+
+    public override Task<bool> IsTwoFactorClientRememberedAsync(ApplicationUser user) =>
+        RequireFreshMultiFactor ? Task.FromResult(false) : base.IsTwoFactorClientRememberedAsync(user);
 
     /// <summary>
     /// Re-issues the session after the security stamp changed (a new password, a second factor). That is not a new

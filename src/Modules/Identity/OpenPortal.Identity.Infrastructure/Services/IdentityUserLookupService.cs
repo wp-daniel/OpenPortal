@@ -88,7 +88,7 @@ internal sealed class IdentityUserLookupService : IUserLookupService
         var users = await _userManager.Users
             .AsNoTracking()
             .Where(user => ids.Contains(user.Id))
-            .Select(user => new { user.Id, user.Email, user.DisplayName, user.LockoutEnd, user.PendingApproval, user.DeletionScheduledAtUtc, user.EmailConfirmed, user.Language })
+            .Select(user => new { user.Id, user.Email, user.DisplayName, user.LockoutEnd, user.PendingApproval, user.IsSuspended, user.DeletionScheduledAtUtc, user.EmailConfirmed, user.Language })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
@@ -99,7 +99,7 @@ internal sealed class IdentityUserLookupService : IUserLookupService
                 user.Id,
                 user.Email ?? string.Empty,
                 user.DisplayName,
-                IsActive: !user.PendingApproval && (user.LockoutEnd is null || user.LockoutEnd <= now),
+                IsActive: !user.IsSuspended && !user.PendingApproval && (user.LockoutEnd is null || user.LockoutEnd <= now),
                 DeletionScheduled: user.DeletionScheduledAtUtc != null,
                 EmailConfirmed: user.EmailConfirmed,
                 Language: user.Language))

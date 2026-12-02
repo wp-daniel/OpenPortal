@@ -92,6 +92,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
   // An application asked for a new sign-in while the person is signed in (see PublicOnlyRoute): the same form, with
   // their address filled in.
   const reauth = user !== null && new URLSearchParams(location.search).get('reauth') === '1'
+  const requireMultiFactor = reauth && new URLSearchParams(location.search).get('mfa') === '1'
   const [fields, setFields] = useState<Fields>({ email: reauth ? (user?.email ?? '') : '', password: '', rememberMe: false })
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Fields, string>>>({})
   const queryClient = useQueryClient()
@@ -115,7 +116,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
       return authApi.loginPasskey(credential, fields.rememberMe)
     },
     meta: { handlesErrors: true },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+    onSuccess: () => finishSignIn(),
     onError: (error) => {
       if (isPasskeyCancelled(error)) {
         return
@@ -130,9 +131,9 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
   })
 
   const signIn = useMutation({
-    mutationFn: (values: Fields) => authApi.login(values.email, values.password, values.rememberMe),
+    mutationFn: (values: Fields) => authApi.login(values.email, values.password, values.rememberMe, requireMultiFactor),
     meta: { handlesErrors: true },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+    onSuccess: () => finishSignIn(),
     onError: (error, values) => {
       if (error instanceof ApiError && error.problem?.errorCode === TWO_FACTOR_REQUIRED) {
         onTwoFactorRequired(values.rememberMe)
@@ -184,6 +185,16 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
     setFieldErrors({})
     setUnconfirmed(null)
     signIn.mutate(parsed.data)
+  }
+
+  function finishSignIn() {
+    const back = requireMultiFactor ? serverReturnUrl(location.search) : null
+    if (back) {
+      window.location.replace(back)
+      return
+    }
+
+    return queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
   }
 
   const serverErrors = signIn.error instanceof ApiError ? signIn.error.fieldErrors : {}
@@ -300,6 +311,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
  */
 function TwoFactorStep({ rememberMe, onBack }: { rememberMe: boolean; onBack: () => void }) {
   const queryClient = useQueryClient()
+  const location = useLocation()
   const { t } = useI18n()
   const [useRecoveryCode, setUseRecoveryCode] = useState(false)
   const [code, setCode] = useState('')
@@ -310,7 +322,15 @@ function TwoFactorStep({ rememberMe, onBack }: { rememberMe: boolean; onBack: ()
     mutationFn: (value: string) =>
       authApi.loginTwoFactor({ code: value, useRecoveryCode, rememberMe, rememberBrowser }),
     meta: { handlesErrors: true },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+    onSuccess: () => {
+      const back = new URLSearchParams(location.search).get('mfa') === '1' ? serverReturnUrl(location.search) : null
+      if (back) {
+        window.location.replace(back)
+        return
+      }
+
+      return queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
+    },
     onError: (failure) => {
       if (failure instanceof ApiError && failure.problem?.errorCode === TWO_FACTOR_SESSION_EXPIRED) {
         notify.warning(t('signIn.twoFactor.expired'))

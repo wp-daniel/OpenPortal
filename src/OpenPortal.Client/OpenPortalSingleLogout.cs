@@ -47,12 +47,41 @@ public sealed class OpenPortalLogoutRegistry
             : null;
 
     private static string Key(string subject) => "openportal:signed-out:" + subject;
+
+    internal async Task MarkSignedOutAsync(string authority, string clientId, string subject, long revokedAt, CancellationToken cancellationToken)
+    {
+        var key = Key(authority, clientId, subject);
+        if (await ReadTimestampAsync(key, cancellationToken).ConfigureAwait(false) >= revokedAt)
+        {
+            return;
+        }
+
+        await _cache.SetStringAsync(key, revokedAt.ToString(CultureInfo.InvariantCulture),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = Remembered }, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal Task<long?> SignedOutAtAsync(string authority, string clientId, string subject, CancellationToken cancellationToken) =>
+        ReadTimestampAsync(Key(authority, clientId, subject), cancellationToken);
+
+    private async Task<long?> ReadTimestampAsync(string key, CancellationToken cancellationToken) =>
+        long.TryParse(await _cache.GetStringAsync(key, cancellationToken).ConfigureAwait(false),
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp) ? timestamp : null;
+
+    private static string Key(string authority, string clientId, string subject) =>
+        "openportal:application-logout:" + JsonSerializer.Serialize(new[] { authority.TrimEnd('/'), clientId, subject });
 }
 
 /// <summary>Single logout and token hygiene for applications that sign in through OpenPortal.</summary>
 public static partial class OpenPortalSingleLogout
 {
     private const string LogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
+    private const string SessionStarted = "openportal.session_started";
+
+    internal static Task RecordSessionStartAsync(CookieSigningInContext context)
+    {
+        context.Properties.Items.TryAdd(SessionStarted, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture));
+        return Task.CompletedTask;
+    }
 
     /// <summary>
     /// Ends a cookie session the portal said is over: the user signed out of the portal after this session began.
@@ -66,8 +95,14 @@ public static partial class OpenPortalSingleLogout
         }
 
         var registry = context.HttpContext.RequestServices.GetRequiredService<OpenPortalLogoutRegistry>();
-        if (await registry.SignedOutAtAsync(subject, context.HttpContext.RequestAborted).ConfigureAwait(false) is { } signedOut
-            && signedOut >= issued.AddSeconds(-1))
+        var options = context.HttpContext.RequestServices.GetRequiredService<IOptions<OpenPortalClientOptions>>().Value;
+        var hasStart = long.TryParse(context.Properties.GetString(SessionStarted), NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp);
+        var started = hasStart ? timestamp : issued.ToUnixTimeMilliseconds();
+        var cancellationToken = context.HttpContext.RequestAborted;
+        if (await registry.SignedOutAtAsync(options.Authority, options.ClientId, "sub:" + subject, cancellationToken).ConfigureAwait(false) >= started
+            || (context.Principal?.FindFirst("sid")?.Value is { Length: > 0 } sid
+                && await registry.SignedOutAtAsync(options.Authority, options.ClientId, "sid:" + sid, cancellationToken).ConfigureAwait(false) >= started)
+            || (!hasStart && await registry.SignedOutAtAsync(subject, cancellationToken).ConfigureAwait(false) >= issued.AddSeconds(-1)))
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
@@ -159,9 +194,13 @@ public static partial class OpenPortalSingleLogout
         }).ConfigureAwait(false);
 
         var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(OpenPortalSingleLogout));
+        var subject = validation.ClaimsIdentity?.FindFirst("sub")?.Value;
+        var sid = validation.ClaimsIdentity?.FindFirst("sid")?.Value;
 
         if (!validation.IsValid
-            || validation.ClaimsIdentity.FindFirst("sub")?.Value is not { Length: > 0 } subject
+            || (string.IsNullOrEmpty(subject) && string.IsNullOrEmpty(sid))
+            || validation.ClaimsIdentity?.FindFirst("jti")?.Value is not { Length: > 0 }
+            || !long.TryParse(validation.ClaimsIdentity.FindFirst("iat")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var issuedAt)
             || validation.ClaimsIdentity.FindFirst("nonce") is not null
             || !HasLogoutEvent(validation.ClaimsIdentity.FindFirst("events")?.Value))
         {
@@ -169,11 +208,15 @@ public static partial class OpenPortalSingleLogout
             return Results.BadRequest();
         }
 
+        var revokedAt = long.TryParse(validation.ClaimsIdentity.FindFirst("openportal_revoked_at")?.Value,
+            NumberStyles.Integer, CultureInfo.InvariantCulture, out var timestamp) ? timestamp : issuedAt * 1000 + 999;
+        var options = context.RequestServices.GetRequiredService<IOptions<OpenPortalClientOptions>>().Value;
+        var target = string.IsNullOrEmpty(sid) ? "sub:" + subject : "sid:" + sid;
         await context.RequestServices.GetRequiredService<OpenPortalLogoutRegistry>()
-            .MarkSignedOutAsync(subject, DateTimeOffset.UtcNow, context.RequestAborted)
+            .MarkSignedOutAsync(options.Authority, options.ClientId, target, revokedAt, context.RequestAborted)
             .ConfigureAwait(false);
 
-        LogSignedOut(logger, subject);
+        LogSignedOut(logger, subject ?? sid!);
 
         return Results.Ok();
     }
@@ -188,7 +231,8 @@ public static partial class OpenPortalSingleLogout
         try
         {
             using var document = JsonDocument.Parse(events);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty(LogoutEvent, out _);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty(LogoutEvent, out var value) && value.ValueKind == JsonValueKind.Object;
         }
         catch (JsonException)
         {
@@ -232,11 +276,11 @@ public static class OpenPortalApiAuthentication
             bearer.RequireHttpsMetadata = options.RequireHttpsMetadata;
             bearer.MapInboundClaims = false;
 
-            // The portal's tokens name no audience unless asked to; the client check below is what scopes them.
-            bearer.TokenValidationParameters.ValidateAudience = false;
+            bearer.TokenValidationParameters.ValidAudience = options.ApiAudience ?? options.ClientId;
+            bearer.TokenValidationParameters.RequireAudience = !options.AllowLegacyAccessTokensWithoutAudience;
             bearer.TokenValidationParameters.NameClaimType = "name";
             bearer.TokenValidationParameters.RoleClaimType = "role";
-            bearer.TokenValidationParameters.ValidTypes = ["at+jwt", "JWT"];
+            bearer.TokenValidationParameters.ValidTypes = ["at+jwt", "application/at+jwt"];
 
             bearer.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
             {

@@ -76,6 +76,15 @@ public sealed class OidcConsentAndDeviceTests(OpenPortalFactory factory) : IClas
             HttpUtility.ParseQueryString(again.Headers.Location!.Query)["code"].ShouldNotBeNullOrEmpty();
         }
 
+        using (var confirmation = await browser.GetAsync(AuthorizeUrl(clientId).Url + "&prompt=consent"))
+        {
+            var location = new Uri(new Uri("http://localhost"), confirmation.Headers.Location!);
+            location.AbsolutePath.ShouldBe("/consent");
+            var returnUrl = HttpUtility.ParseQueryString(location.Query)["returnUrl"]!;
+            using var refused = await PostConsentAsync(browser, (returnUrl, authorize.Verifier), "denied");
+            HttpUtility.ParseQueryString(refused.Headers.Location!.Query)["error"].ShouldBe("access_denied");
+        }
+
         // The account lists the application and can take the permission back; then it asks again.
         var authorized = await Scenario.GetJsonAsync(browser, "/api/account/authorized-applications");
         authorized.EnumerateArray().Single().GetProperty("clientId").GetString().ShouldBe(clientId);

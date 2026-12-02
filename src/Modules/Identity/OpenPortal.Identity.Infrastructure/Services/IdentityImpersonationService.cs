@@ -70,7 +70,7 @@ internal sealed class IdentityImpersonationService : IImpersonationService
         var now = _clock.UtcNow;
 
         if (target.Id == adminId
-            || target.PendingApproval
+            || target.IsSuspended || target.PendingApproval
             || target.DeletionScheduledAtUtc is not null
             || (target.LockoutEnd is { } lockout && lockout > now)
             || await _userManager.IsInRoleAsync(target, Roles.Administrator).ConfigureAwait(false))
@@ -138,7 +138,7 @@ internal sealed class IdentityImpersonationService : IImpersonationService
         if (admin is not null
             && await _userManager.IsInRoleAsync(admin, Roles.Administrator).ConfigureAwait(false)
             && await _signInManager.CanSignInAsync(admin).ConfigureAwait(false)
-            && !await _userManager.IsLockedOutAsync(admin).ConfigureAwait(false))
+            && !admin.IsSuspended && !await _userManager.IsLockedOutAsync(admin).ConfigureAwait(false))
         {
             await _signInManager.SignInWithClaimsAsync(admin, isPersistent: false, AuthenticationTimeClaim()).ConfigureAwait(false);
         }

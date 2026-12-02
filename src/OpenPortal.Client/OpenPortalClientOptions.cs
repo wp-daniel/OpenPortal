@@ -15,6 +15,12 @@ public sealed class OpenPortalClientOptions
     /// <summary>The client id registered in the portal (lower-case letters, digits, hyphens, underscores).</summary>
     public string ClientId { get; set; } = string.Empty;
 
+    /// <summary>The API audience configured at the provider. Defaults to <see cref="ClientId"/>.</summary>
+    public string? ApiAudience { get; set; }
+
+    /// <summary>Temporary compatibility with access tokens issued before the provider assigned API audiences.</summary>
+    public bool AllowLegacyAccessTokensWithoutAudience { get; set; }
+
     /// <summary>
     /// Issued by the portal when an administrator approves or registers the application. Until it is set the
     /// application announces itself but cannot sign anyone in.

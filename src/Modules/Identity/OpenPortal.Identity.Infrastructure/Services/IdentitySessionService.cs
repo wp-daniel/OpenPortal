@@ -29,8 +29,8 @@ internal sealed class UserSessions
         _clock = clock;
     }
 
-    /// <summary>Ends every open session of the account except <paramref name="keep"/>; returns how many ended.</summary>
-    public async Task<int> EndAllAsync(Guid userId, string? keep, SessionEndReason reason, CancellationToken cancellationToken)
+    /// <summary>Ends every open session of the account except <paramref name="keep"/>; returns the ended session IDs.</summary>
+    public async Task<IReadOnlyList<string>> EndAllAsync(Guid userId, string? keep, SessionEndReason reason, CancellationToken cancellationToken)
     {
         var now = _clock.UtcNow;
         var open = await _db.UserSessions
@@ -38,8 +38,8 @@ internal sealed class UserSessions
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        var ended = open.Count(session => session.End(now, reason));
-        if (ended > 0)
+        var ended = open.Where(session => session.End(now, reason)).Select(session => session.Id).ToArray();
+        if (ended.Length > 0)
         {
             await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -61,6 +61,7 @@ internal sealed class IdentitySessionService : ISessionService
     private readonly ICurrentUser _currentUser;
     private readonly IAuditTrail _audit;
     private readonly IClock _clock;
+    private readonly IAccountTokenRevocation _applications;
 
     public IdentitySessionService(
         IdentityDbContext db,
@@ -69,7 +70,8 @@ internal sealed class IdentitySessionService : ISessionService
         AdministrationGuard guard,
         ICurrentUser currentUser,
         IAuditTrail audit,
-        IClock clock)
+        IClock clock,
+        IAccountTokenRevocation applications)
     {
         _db = db;
         _sessions = sessions;
@@ -78,6 +80,7 @@ internal sealed class IdentitySessionService : ISessionService
         _currentUser = currentUser;
         _audit = audit;
         _clock = clock;
+        _applications = applications;
     }
 
     public async Task<Result<AccountSessionsDto>> ListOwnAsync(CancellationToken cancellationToken)
@@ -110,6 +113,7 @@ internal sealed class IdentitySessionService : ISessionService
 
         await _audit.RecordAsync(AuditEvent.Succeeded(IdentityAuditActions.SessionRevoked, details: Describe(ended.Value)), cancellationToken)
             .ConfigureAwait(false);
+        await _applications.RevokeSessionsAsync(lookup.Value.Id, [sessionId], cancellationToken).ConfigureAwait(false);
 
         return Result.Success();
     }
@@ -122,8 +126,9 @@ internal sealed class IdentitySessionService : ISessionService
             return Result<int>.Failure(lookup.Error);
         }
 
-        var count = await _sessions.EndAllAsync(lookup.Value.Id, _currentUser.SessionId, SessionEndReason.Revoked, cancellationToken)
+        var ended = await _sessions.EndAllAsync(lookup.Value.Id, _currentUser.SessionId, SessionEndReason.Revoked, cancellationToken)
             .ConfigureAwait(false);
+        var count = ended.Count;
 
         if (count > 0)
         {
@@ -133,6 +138,7 @@ internal sealed class IdentitySessionService : ISessionService
                         details: new Dictionary<string, string?> { ["count"] = count.ToString(System.Globalization.CultureInfo.InvariantCulture) }),
                     cancellationToken)
                 .ConfigureAwait(false);
+            await _applications.RevokeSessionsAsync(lookup.Value.Id, ended, cancellationToken).ConfigureAwait(false);
         }
 
         return Result<int>.Success(count);
@@ -183,6 +189,7 @@ internal sealed class IdentitySessionService : ISessionService
                 AuditEvent.Succeeded(IdentityAuditActions.UserSessionRevoked, lookup.Value.ToAuditSubject(), Describe(ended.Value)),
                 cancellationToken)
             .ConfigureAwait(false);
+        await _applications.RevokeSessionsAsync(userId, [sessionId], cancellationToken).ConfigureAwait(false);
 
         return Result.Success();
     }

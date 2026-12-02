@@ -173,6 +173,20 @@ public sealed class AdminUsersController : ControllerBase
         return revoked.IsSuccess ? NoContent() : ProblemResults.FromResult(HttpContext, revoked);
     }
 
+    /// <summary>Suspends or reactivates an account without deleting its profile and access assignments.</summary>
+    [Authorize(Policy = Policies.AdministratorOnly)]
+    [InteractiveSessionOnly]
+    [HttpPut("{userId:guid}/suspension")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetSuspensionAsync(Guid userId, SetUserSuspensionRequest request, CancellationToken cancellationToken)
+    {
+        var result = await _users.SetSuspensionAsync(userId, request.Suspended!.Value, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess ? NoContent() : ProblemResults.FromResult(HttpContext, result);
+    }
+
     /// <summary>The external accounts (Google, Microsoft) connected to an account.</summary>
     [RequirePortalPage(PortalPages.UsersCredentials)]
     [HttpGet("{userId:guid}/external-logins")]

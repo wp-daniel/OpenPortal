@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Web;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -21,6 +22,7 @@ namespace OpenPortal.Tests.Integration;
 public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
 {
     private const string LogoutUri = "https://crm.example.com/signout-backchannel";
+    private const string SessionClient = "session-logout-test";
 
     private readonly OpenPortalFactory _factory;
     private readonly CapturingHandler _backChannel = new();
@@ -29,8 +31,11 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
     public OidcCompletenessTests(OpenPortalFactory factory)
     {
         _factory = factory;
-        _host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
-            services.AddHttpClient(BackChannelLogoutHandler.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _backChannel)));
+        _host = factory.WithWebHostBuilder(builder => builder
+            .ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Oidc:SessionLogoutClients:0"] = SessionClient }))
+            .ConfigureTestServices(services => services.AddHttpClient(BackChannelLogoutHandler.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => _backChannel)));
     }
 
     [Fact]
@@ -61,13 +66,14 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
         var validation = await new JsonWebTokenHandler().ValidateTokenAsync(accessToken, new TokenValidationParameters
         {
             ValidIssuer = discovery.GetProperty("issuer").GetString(),
-            ValidateAudience = false,
+            ValidAudience = clientId,
             IssuerSigningKeys = keys.GetSigningKeys(),
         });
 
         validation.IsValid.ShouldBeTrue(validation.Exception?.Message);
         validation.ClaimsIdentity.FindFirst("sub")!.Value.ShouldBe(user.Id.ToString());
         validation.ClaimsIdentity.FindFirst("client_id")!.Value.ShouldBe(clientId);
+        validation.ClaimsIdentity.FindFirst("email").ShouldBeNull("the client did not request the email scope");
     }
 
     [Fact]
@@ -191,6 +197,85 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
         validation.ClaimsIdentity.FindFirst("sub")!.Value.ShouldBe(user.Id.ToString());
         validation.ClaimsIdentity.FindFirst("events")!.Value.ShouldContain("backchannel-logout");
         validation.ClaimsIdentity.FindFirst("nonce").ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Withdrawing_one_grant_sends_logout_only_to_its_application_and_ends_online_token_use()
+    {
+        var (admin, _) = await Scenario.AdminAsync(_factory, _host);
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("logout-grant"), Scenario.Password);
+        var first = await Scenario.CreateApplicationAsync(admin, new { backChannelLogoutUri = LogoutUri });
+        var second = await Scenario.CreateApplicationAsync(admin, new { backChannelLogoutUri = "https://second.example.com/logout" });
+        foreach (var application in new[] { first, second })
+        {
+            using var grant = await admin.PutAsync($"/api/admin/access/applications/{application.Id}/users/{user.Id}", new { });
+            grant.StatusCode.ShouldBe(HttpStatusCode.NoContent, await grant.Content.ReadAsStringAsync());
+        }
+
+        using var browser = await Scenario.ClientAsync(_host, allowRedirects: false);
+        using var signedIn = await browser.SignInAsync(user.Email, user.Password);
+        signedIn.StatusCode.ShouldBe(HttpStatusCode.OK, await signedIn.Content.ReadAsStringAsync());
+        var firstTokens = await CodeFlowAsync(browser, first.ClientId, first.Secret);
+        var secondTokens = await CodeFlowAsync(browser, second.ClientId, second.Secret);
+
+        using var revoked = await admin.DeleteAsync($"/api/admin/access/applications/{first.Id}/users/{user.Id}");
+        revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent, await revoked.Content.ReadAsStringAsync());
+        var posted = _backChannel.Requests.Single();
+        posted.Uri.ShouldBe(LogoutUri);
+        var logout = Scenario.ReadJwtPayload(HttpUtility.ParseQueryString(posted.Body)["logout_token"]!);
+        logout.GetProperty("aud").GetString().ShouldBe(first.ClientId);
+        logout.GetProperty("openportal_revoked_at").GetInt64().ShouldBeGreaterThan(0);
+
+        using var http = _host.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new("Bearer", firstTokens.GetProperty("access_token").GetString());
+        using var formerUserInfo = await http.GetAsync("/connect/userinfo");
+        formerUserInfo.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var stillAllowed = await Scenario.RefreshAsync(_host, second.ClientId, second.Secret,
+            secondTokens.GetProperty("refresh_token").GetString()!);
+        stillAllowed.StatusCode.ShouldBe(HttpStatusCode.OK, await stillAllowed.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Ending_one_portal_session_revokes_only_that_oidc_session()
+    {
+        using var discovery = _host.CreateClient();
+        using var configuration = JsonDocument.Parse(await discovery.GetStringAsync("/.well-known/openid-configuration"));
+        configuration.RootElement.GetProperty("backchannel_logout_session_supported").GetBoolean().ShouldBeTrue();
+        var (admin, _) = await Scenario.AdminAsync(_factory, _host);
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("logout-session"), Scenario.Password);
+        var (applicationId, _, secret) = await Scenario.CreateApplicationAsync(admin, new
+        {
+            clientId = SessionClient,
+            backChannelLogoutUri = LogoutUri,
+        });
+        using var grant = await admin.PutAsync($"/api/admin/access/applications/{applicationId}/users/{user.Id}", new { });
+        grant.StatusCode.ShouldBe(HttpStatusCode.NoContent, await grant.Content.ReadAsStringAsync());
+
+        using var laptop = await Scenario.ClientAsync(_host, allowRedirects: false);
+        using var laptopLogin = await laptop.SignInAsync(user.Email, user.Password);
+        laptopLogin.StatusCode.ShouldBe(HttpStatusCode.OK, await laptopLogin.Content.ReadAsStringAsync());
+        var laptopTokens = await CodeFlowAsync(laptop, SessionClient, secret);
+        var sessions = await Scenario.GetJsonAsync(laptop, "/api/account/sessions");
+        var laptopId = sessions.GetProperty("active").EnumerateArray().Single(row => row.GetProperty("current").GetBoolean())
+            .GetProperty("id").GetString();
+        var laptopSid = Scenario.ReadJwtPayload(laptopTokens.GetProperty("id_token").GetString()!).GetProperty("sid").GetString();
+        laptopSid.ShouldNotBe(laptopId, "the ID token must not expose the portal's session key");
+
+        using var phone = await Scenario.ClientAsync(_host, allowRedirects: false);
+        using var phoneLogin = await phone.SignInAsync(user.Email, user.Password);
+        phoneLogin.StatusCode.ShouldBe(HttpStatusCode.OK, await phoneLogin.Content.ReadAsStringAsync());
+        var phoneTokens = await CodeFlowAsync(phone, SessionClient, secret);
+
+        using var ended = await admin.DeleteAsync($"/api/admin/users/{user.Id}/sessions/{laptopId}");
+        ended.StatusCode.ShouldBe(HttpStatusCode.NoContent, await ended.Content.ReadAsStringAsync());
+        var posted = _backChannel.Requests.Single();
+        var logout = Scenario.ReadJwtPayload(HttpUtility.ParseQueryString(posted.Body)["logout_token"]!);
+        logout.GetProperty("sid").GetString().ShouldBe(laptopSid);
+
+        using var rejected = await Scenario.RefreshAsync(_host, SessionClient, secret, laptopTokens.GetProperty("refresh_token").GetString()!);
+        rejected.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        using var accepted = await Scenario.RefreshAsync(_host, SessionClient, secret, phoneTokens.GetProperty("refresh_token").GetString()!);
+        accepted.StatusCode.ShouldBe(HttpStatusCode.OK, await accepted.Content.ReadAsStringAsync());
     }
 
     [Fact]

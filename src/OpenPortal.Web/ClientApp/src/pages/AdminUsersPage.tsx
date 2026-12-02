@@ -76,7 +76,7 @@ import {
   type UserDetailsForm,
 } from '@/lib/userDetails'
 
-const STATUSES = ['active', 'pending', 'locked', 'unconfirmed', 'inactive', 'deletion'] as const
+const STATUSES = ['active', 'pending', 'locked', 'suspended', 'unconfirmed', 'inactive', 'deletion'] as const
 
 /**
  * Account management, for administrators and holders of the users page. Whether an account is an
@@ -96,6 +96,7 @@ export function AdminUsersPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<UserSummary | null>(null)
   const [deleting, setDeleting] = useState<UserSummary | null>(null)
+  const [changingSuspension, setChangingSuspension] = useState<UserSummary | null>(null)
   const [resettingTwoFactor, setResettingTwoFactor] = useState<UserSummary | null>(null)
   const [resettingPasskeys, setResettingPasskeys] = useState<UserSummary | null>(null)
   const [impersonating, setImpersonating] = useState<UserSummary | null>(null)
@@ -148,6 +149,15 @@ export function AdminUsersPage() {
     onSuccess: async (_result, user) => {
       notify.success(t('users.approved'), user.email)
       await refresh()
+    },
+  })
+
+  const suspend = useMutation({
+    mutationFn: (user: UserSummary) => userAdminApi.setSuspension(user.id, !user.isSuspended),
+    onSuccess: async (_result, user) => {
+      setChangingSuspension(null)
+      notify.success(t(user.isSuspended ? 'users.suspension.reactivated' : 'users.status.suspended'), user.email)
+      await Promise.all([refresh(), refreshAccess()])
     },
   })
 
@@ -360,7 +370,9 @@ export function AdminUsersPage() {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
-                          {user.pendingApproval ? (
+                          {user.isSuspended ? (
+                            <Badge variant="destructive">{t('users.status.suspended')}</Badge>
+                          ) : user.pendingApproval ? (
                             <Badge variant="warning">{t('users.pendingApproval')}</Badge>
                           ) : user.isLockedOut ? (
                             <Badge variant="warning">{t('users.lockedOut')}</Badge>
@@ -476,6 +488,12 @@ export function AdminUsersPage() {
                                   {t('users.passkeysReset.open')}
                                 </DropdownMenuItem>
                               )}
+                              {isAdministrator && !self && (
+                                <DropdownMenuItem onSelect={() => setChangingSuspension(user)}>
+                                  {user.isSuspended ? <ShieldCheck /> : <ShieldOff />}
+                                  {t(user.isSuspended ? 'users.suspension.reactivate' : 'users.suspension.suspend')}
+                                </DropdownMenuItem>
+                              )}
                               {canDelete && <DropdownMenuSeparator />}
                               {canDelete && <DropdownMenuItem
                                 variant="destructive"
@@ -586,6 +604,32 @@ export function AdminUsersPage() {
               }}
             >
               {t('users.passkeysReset.confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={changingSuspension !== null} onOpenChange={(open) => !open && setChangingSuspension(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t(changingSuspension?.isSuspended ? 'users.suspension.reactivate' : 'users.suspension.suspend')}
+              {' · '}{changingSuspension?.displayName}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t(changingSuspension?.isSuspended ? 'users.suspension.reactivateDescription' : 'users.suspension.suspendDescription')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={suspend.isPending}
+              onClick={(event) => {
+                event.preventDefault()
+                if (changingSuspension) suspend.mutate(changingSuspension)
+              }}
+            >
+              {t(changingSuspension?.isSuspended ? 'users.suspension.reactivate' : 'users.suspension.suspend')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

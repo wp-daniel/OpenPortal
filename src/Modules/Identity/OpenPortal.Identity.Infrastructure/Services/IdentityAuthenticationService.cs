@@ -27,7 +27,7 @@ internal sealed class IdentityAuthenticationService : IAuthenticationService
         new UserDetails("Timing", "Equalisation", null, null, null, null, null, null, null, null),
         DateTimeOffset.UnixEpoch).Value;
 
-    private readonly SignInManager<ApplicationUser> _signInManager;
+    private readonly PortalSignInManager _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly IPasswordHasher<ApplicationUser> _passwordHasher;
     private readonly UserLookup _userLookup;
@@ -47,7 +47,7 @@ internal sealed class IdentityAuthenticationService : IAuthenticationService
     private readonly Lazy<string> _timingEqualisationHash;
 
     public IdentityAuthenticationService(
-        SignInManager<ApplicationUser> signInManager,
+        PortalSignInManager signInManager,
         UserManager<ApplicationUser> userManager,
         IPasswordHasher<ApplicationUser> passwordHasher,
         UserLookup userLookup,
@@ -139,7 +139,9 @@ internal sealed class IdentityAuthenticationService : IAuthenticationService
         // An account whose only second factor is a passkey, and that must have one, cannot sign in with its
         // password alone. The password is still checked (and counts toward the lockout), so the answer reveals
         // the rule only to whoever knows it.
-        if (await _policy.RequiresPasskeySignInAsync(user, cancellationToken).ConfigureAwait(false))
+        _signInManager.RequireFreshMultiFactor = request.RequireMultiFactor;
+        if ((request.RequireMultiFactor && !await _signInManager.IsTwoFactorEnabledAsync(user).ConfigureAwait(false))
+            || await _policy.RequiresPasskeySignInAsync(user, cancellationToken).ConfigureAwait(false))
         {
             var check = await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true).ConfigureAwait(false);
             if (check.Succeeded)

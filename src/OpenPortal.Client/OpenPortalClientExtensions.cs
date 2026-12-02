@@ -48,6 +48,7 @@ public static class OpenPortalClientExtensions
                 cookie.SlidingExpiration = true;
 
                 // Ends a session here once the portal said the user signed out there (back-channel logout).
+                cookie.Events.OnSigningIn = OpenPortalSingleLogout.RecordSessionStartAsync;
                 cookie.Events.OnValidatePrincipal = OpenPortalSingleLogout.ValidatePrincipalAsync;
             })
             .AddOpenIdConnect(oidc =>

@@ -76,6 +76,8 @@ public sealed class CompositionTests(OpenPortalFactory factory) : IClassFixture<
         typeof(INotificationPreferenceService),
         typeof(INotificationMailer),
         typeof(IAccountErasure),
+        typeof(IAccountTokenRevocation),
+        typeof(IApplicationSessionLogout),
         typeof(IAccessUserMaintenance),
         typeof(IAnnouncementService),
         typeof(IAnnouncementAuthorization),

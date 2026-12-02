@@ -42,6 +42,18 @@ internal sealed class IdentityTwoFactorPolicy : ITwoFactorPolicy
         return factors.Required && !factors.HasAny;
     }
 
+    public async Task<bool> HasSecondFactorAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var user = await _userManager.FindByIdAsync(userId.ToString()).ConfigureAwait(false);
+        if (user is null)
+        {
+            return false;
+        }
+
+        var settings = await _settings.ReadAsync(cancellationToken).ConfigureAwait(false);
+        return (await FactorsAsync(user, settings).ConfigureAwait(false)).HasAny;
+    }
+
     /// <summary>
     /// True when the account must sign in with a passkey: the requirement covers it and passkeys are its only
     /// second factor, so a password alone would bypass the requirement.

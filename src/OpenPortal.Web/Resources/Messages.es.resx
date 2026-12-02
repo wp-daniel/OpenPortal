@@ -2222,4 +2222,13 @@
   <data name="system.alert.title" xml:space="preserve"><value>Hay operaciones que requieren atención</value></data>
   <data name="system.alert.delivery_one" xml:space="preserve"><value>Ha fallado una entrega.</value></data>
   <data name="system.alert.delivery_other" xml:space="preserve"><value>Han fallado {count} entregas.</value></data>
+  <data name="users.status.suspended" xml:space="preserve"><value>Suspendida</value></data>
+  <data name="users.suspension.suspend" xml:space="preserve"><value>Suspender cuenta</value></data>
+  <data name="users.suspension.reactivate" xml:space="preserve"><value>Reactivar cuenta</value></data>
+  <data name="users.suspension.suspendDescription" xml:space="preserve"><value>Se bloquea el inicio de sesión y se revocan las sesiones y los tokens existentes.</value></data>
+  <data name="users.suspension.reactivateDescription" xml:space="preserve"><value>La persona podrá volver a iniciar sesión con sus credenciales.</value></data>
+  <data name="users.suspension.reactivated" xml:space="preserve"><value>Cuenta reactivada</value></data>
+  <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>No puedes suspender tu propia cuenta.</value></data>
+  <data name="audit.action.user.suspended" xml:space="preserve"><value>Cuenta suspendida</value></data>
+  <data name="audit.action.user.reactivated" xml:space="preserve"><value>Cuenta reactivada</value></data>
 </root>

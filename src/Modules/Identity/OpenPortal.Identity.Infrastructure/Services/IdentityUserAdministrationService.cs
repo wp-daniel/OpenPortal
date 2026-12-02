@@ -30,6 +30,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
     private readonly PersonalAccessTokenStore _tokens;
 
     private readonly UserSessions _sessions;
+    private readonly IAccountTokenRevocation _applications;
 
     public IdentityUserAdministrationService(
         UserManager<ApplicationUser> userManager,
@@ -43,9 +44,11 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         IAccountMessaging messaging,
         IdentityAccountErasure erasure,
         PersonalAccessTokenStore tokens,
-        UserSessions sessions)
+        UserSessions sessions,
+        IAccountTokenRevocation applications)
     {
         _sessions = sessions;
+        _applications = applications;
         _tokens = tokens;
         _erasure = erasure;
         _notifier = notifier;
@@ -145,13 +148,14 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         {
             UserStatusFilter.Locked => usersQuery.Where(user =>
                 user.LockoutEnabled && user.LockoutEnd != null && user.LockoutEnd > now),
+            UserStatusFilter.Suspended => usersQuery.Where(user => user.IsSuspended),
             UserStatusFilter.Unconfirmed => usersQuery.Where(user => !user.EmailConfirmed),
             UserStatusFilter.Pending => usersQuery.Where(user => user.PendingApproval),
             UserStatusFilter.Deletion => usersQuery.Where(user => user.DeletionScheduledAtUtc != null),
             UserStatusFilter.Inactive => usersQuery.Where(user =>
                 user.LastSignInAtUtc == null || user.LastSignInAtUtc < inactiveSince),
             UserStatusFilter.Active => usersQuery.Where(user =>
-                !(user.LockoutEnabled && user.LockoutEnd != null && user.LockoutEnd > now)),
+                !user.IsSuspended && !(user.LockoutEnabled && user.LockoutEnd != null && user.LockoutEnd > now)),
             _ => usersQuery,
         };
 
@@ -236,6 +240,72 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
         await _audit.RecordAsync(AuditEvent.Succeeded(IdentityAuditActions.SessionsRevoked, lookup.Value.ToAuditSubject()), cancellationToken)
             .ConfigureAwait(false);
+
+        return Result.Success();
+    }
+
+    public async Task<Result> SetSuspensionAsync(Guid userId, bool suspended, CancellationToken cancellationToken)
+    {
+        if (!_guard.CallerIsAdministrator)
+        {
+            return Result.Failure(UserErrors.AdministratorRequired);
+        }
+
+        if (_currentUser.UserId == userId)
+        {
+            return Result.Failure(UserErrors.CannotSuspendSelf);
+        }
+
+        var lookup = await _userLookup.FindAsync(userId, cancellationToken).ConfigureAwait(false);
+        if (lookup.IsFailure)
+        {
+            return Result.Failure(lookup.Error);
+        }
+
+        var user = lookup.Value;
+        if (user.IsSuspended == suspended)
+        {
+            // Repeat a suspension safely if application revocation failed after the account change committed.
+            if (suspended)
+            {
+                await _applications.RevokeAsync(userId, cancellationToken).ConfigureAwait(false);
+            }
+
+            return Result.Success();
+        }
+
+        if (!suspended)
+        {
+            // Finish revoking any outstanding authorizations while the account still cannot use them.
+            await _applications.RevokeAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
+
+        await using (var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            user.SetSuspension(suspended);
+            var updated = await _userManager.UpdateSecurityStampAsync(user).ConfigureAwait(false);
+            if (!updated.Succeeded)
+            {
+                return Result.Failure(updated.ToError(UserErrors.SaveFailed));
+            }
+
+            if (suspended)
+            {
+                await _tokens.RevokeAllAsync(userId, cancellationToken).ConfigureAwait(false);
+                await _sessions.EndAllAsync(userId, keep: null, SessionEndReason.Revoked, cancellationToken).ConfigureAwait(false);
+            }
+
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await _audit.RecordAsync(AuditEvent.Succeeded(
+            suspended ? IdentityAuditActions.UserSuspended : IdentityAuditActions.UserReactivated, user.ToAuditSubject()),
+            cancellationToken).ConfigureAwait(false);
+
+        if (suspended)
+        {
+            await _applications.RevokeAsync(userId, cancellationToken).ConfigureAwait(false);
+        }
 
         return Result.Success();
     }
@@ -795,5 +865,6 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         TwoFactorEnabled: user.TwoFactorEnabled,
         PendingApproval: user.PendingApproval,
         Origin: RegistrationMapping.ToContract(user.Origin),
-        DeletionScheduledAtUtc: user.DeletionScheduledAtUtc);
+        DeletionScheduledAtUtc: user.DeletionScheduledAtUtc,
+        IsSuspended: user.IsSuspended);
 }

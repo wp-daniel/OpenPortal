@@ -8,6 +8,9 @@ namespace OpenPortal.Identity.Domain.Users;
 /// </summary>
 public static class UserErrors
 {
+    public static Error CannotSuspendSelf { get; } =
+        Error.Forbidden("users.cannot_suspend_self", "You cannot suspend your own account.");
+
     private const string Prefix = "identity.";
 
     public static Error InvalidCredentials { get; } =

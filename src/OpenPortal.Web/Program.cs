@@ -293,6 +293,8 @@ builder.Services.AddOpenPortalOidcServer(builder.Configuration, builder.Environm
 // session ends, delivered through the outbox.
 builder.Services.TryAddSingleton(TimeProvider.System);
 builder.Services.AddScoped<BackChannelLogoutNotifier>();
+builder.Services.AddScoped<IApplicationSessionLogout>(services => services.GetRequiredService<BackChannelLogoutNotifier>());
+builder.Services.AddScoped<IAccountTokenRevocation, AccountTokenRevocation>();
 builder.Services.AddScoped<OpenPortal.SharedKernel.Messaging.IOutboxHandler, BackChannelLogoutHandler>();
 builder.Services.AddHttpClient(BackChannelLogoutHandler.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(10));
 

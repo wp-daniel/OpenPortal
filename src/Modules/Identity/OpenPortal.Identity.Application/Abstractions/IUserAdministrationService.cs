@@ -91,6 +91,8 @@ public interface IUserAdministrationService
     /// </summary>
     Task<Result> RevokeSessionsAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<Result> SetSuspensionAsync(Guid userId, bool suspended, CancellationToken cancellationToken);
+
     /// <summary>Records the outcome of a user file import (the rows themselves are audited one by one).</summary>
     Task RecordImportAsync(IReadOnlyDictionary<string, string?> summary, CancellationToken cancellationToken);
 }

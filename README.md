@@ -45,6 +45,8 @@ OpenIddict, on SQLite by default, organised as a modular monolith whose boundari
   their own external accounts
 - Sessions kept on the server: every user sees their devices and signs them out one by one, administrators see and
   end anyone's, an optional idle timeout signs out inactive sessions, and a sign-in from a new device is notified
+- Administrators can suspend and reactivate accounts. Suspending revokes portal sessions, personal access tokens and
+  application access while preserving the account and its assignments.
 - Two-factor authentication (authenticator app, recovery codes) and passkeys, with a policy that can require them
 - Password recovery by email
 - Changing the sign-in address: a link goes to the new address and nothing changes until it is opened (the old
@@ -204,10 +206,10 @@ the portal decides who may:
 8. Optionally let users ask for the application (**Access** tab, *users can request access*): it appears on their
    Home catalog and on the access-denied page, and requests wait under **Access requests**.
 
-A user without access is stopped at the portal. Withdrawing access revokes the application's tokens, and the
-token endpoint re-checks access on every refresh, so the user cannot sign in again and the tokens stop working
-within the access token lifetime (10 minutes by default). The application's own session is a local cookie that
-`OpenPortal.Client` does not refresh by itself: a user already inside keeps it until it expires or they sign out.
+A user without access is stopped at the portal. Withdrawing access revokes the application's tokens and queues
+back-channel logout for that application. An app using `OpenPortal.Client` and mapping its back-channel endpoint
+rejects the old cookie on the next request after delivery. A resource server validating JWTs offline can still accept
+a revoked token until its expiry (10 minutes by default). Use online validation where immediate revocation matters.
 [`samples/OpenPortal.SampleApp`](samples/OpenPortal.SampleApp) shows the whole thing; the
 [wiki](https://github.com/wp-daniel/OpenPortal/wiki/Connecting-an-Application) walks through connecting any app.
 

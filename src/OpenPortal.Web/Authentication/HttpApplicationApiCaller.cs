@@ -11,6 +11,7 @@ namespace OpenPortal.Web.Authentication;
 /// </summary>
 public static class ApplicationTokens
 {
+    public const string Audience = "urn:openportal:application-api";
     public const string CallerClaim = "portal_caller";
 
     public const string ApplicationCaller = "application";
@@ -18,6 +19,7 @@ public static class ApplicationTokens
     /// <summary>True for the principal of an application's own token; its subject is then the client id.</summary>
     public static bool IsApplication(ClaimsPrincipal? principal) =>
         principal?.Identity?.IsAuthenticated == true
+        && principal.HasAudience(Audience)
         && string.Equals(principal.GetClaim(CallerClaim), ApplicationCaller, StringComparison.Ordinal)
         && !string.IsNullOrEmpty(principal.GetClaim(Claims.Subject));
 }

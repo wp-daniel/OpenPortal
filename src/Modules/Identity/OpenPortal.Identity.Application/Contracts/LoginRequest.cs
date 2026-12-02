@@ -16,4 +16,7 @@ public sealed class LoginRequest
 
     /// <summary>When true the session cookie is persistent and survives closing the browser.</summary>
     public bool RememberMe { get; init; }
+
+    /// <summary>Requires a new second-factor check even for a remembered browser.</summary>
+    public bool RequireMultiFactor { get; init; }
 }

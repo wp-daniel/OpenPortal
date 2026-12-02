@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using OpenIddict.Abstractions;
+using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain.Applications;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -22,17 +23,20 @@ internal sealed class OidcClientRegistry
     private readonly IOpenIddictAuthorizationManager _authorizations;
     private readonly IOpenIddictTokenManager _tokens;
     private readonly PortalApplicationManager _manager;
+    private readonly IApplicationSessionLogout _logout;
 
     public OidcClientRegistry(
         IOpenIddictApplicationManager applications,
         IOpenIddictAuthorizationManager authorizations,
         IOpenIddictTokenManager tokens,
-        PortalApplicationManager manager)
+        PortalApplicationManager manager,
+        IApplicationSessionLogout logout)
     {
         _manager = manager;
         _applications = applications;
         _authorizations = authorizations;
         _tokens = tokens;
+        _logout = logout;
     }
 
     /// <summary>The OpenIddict application property carrying the back-channel logout URI, read by the host.</summary>
@@ -189,6 +193,7 @@ internal sealed class OidcClientRegistry
 
         foreach (var subject in subjects)
         {
+            await _logout.NotifyAsync(subject, clientKey, cancellationToken).ConfigureAwait(false);
             await _authorizations.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
             await _tokens.RevokeAsync(subject, clientKey, status: null, type: null, cancellationToken).ConfigureAwait(false);
         }
@@ -199,6 +204,7 @@ internal sealed class OidcClientRegistry
     {
         var subject = userId.ToString();
 
+        await _logout.NotifyAsync(subject, null, cancellationToken).ConfigureAwait(false);
         await _authorizations.RevokeAsync(subject, client: null, status: null, type: null, cancellationToken).ConfigureAwait(false);
         await _tokens.RevokeAsync(subject, client: null, status: null, type: null, cancellationToken).ConfigureAwait(false);
     }

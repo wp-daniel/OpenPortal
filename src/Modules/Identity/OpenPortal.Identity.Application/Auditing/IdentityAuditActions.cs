@@ -6,6 +6,9 @@ namespace OpenPortal.Identity.Application.Auditing;
 /// </summary>
 public static class IdentityAuditActions
 {
+    public const string UserSuspended = "user.suspended";
+    public const string UserReactivated = "user.reactivated";
+
     /// <summary>A portal sign-in with a password. A failure carries a <c>reason</c>.</summary>
     public const string SignIn = "auth.sign_in";
 

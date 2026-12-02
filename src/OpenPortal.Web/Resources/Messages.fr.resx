@@ -2222,4 +2222,13 @@
   <data name="system.alert.title" xml:space="preserve"><value>Des opérations nécessitent votre attention</value></data>
   <data name="system.alert.delivery_one" xml:space="preserve"><value>Un envoi a échoué.</value></data>
   <data name="system.alert.delivery_other" xml:space="preserve"><value>{count} envois ont échoué.</value></data>
+  <data name="users.status.suspended" xml:space="preserve"><value>Suspendu</value></data>
+  <data name="users.suspension.suspend" xml:space="preserve"><value>Suspendre le compte</value></data>
+  <data name="users.suspension.reactivate" xml:space="preserve"><value>Réactiver le compte</value></data>
+  <data name="users.suspension.suspendDescription" xml:space="preserve"><value>La connexion est bloquée et les sessions et jetons existants sont révoqués.</value></data>
+  <data name="users.suspension.reactivateDescription" xml:space="preserve"><value>La personne pourra se reconnecter avec ses identifiants.</value></data>
+  <data name="users.suspension.reactivated" xml:space="preserve"><value>Compte réactivé</value></data>
+  <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>Vous ne pouvez pas suspendre votre propre compte.</value></data>
+  <data name="audit.action.user.suspended" xml:space="preserve"><value>Compte suspendu</value></data>
+  <data name="audit.action.user.reactivated" xml:space="preserve"><value>Compte réactivé</value></data>
 </root>

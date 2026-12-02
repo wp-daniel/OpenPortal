@@ -1,7 +1,10 @@
 using System.Security.Cryptography.X509Certificates;
+using Microsoft.AspNetCore;
+using Microsoft.Extensions.Options;
 using OpenIddict.Server;
 using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain.Applications;
+using OpenPortal.Web.Authentication;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
 namespace OpenPortal.Web.Oidc;
@@ -10,6 +13,17 @@ namespace OpenPortal.Web.Oidc;
 public sealed class OidcServerOptions
 {
     public const string SectionName = "Oidc";
+
+    public Uri? Issuer { get; set; }
+
+    /// <summary>Overrides the default API audience (client id) for registered application clients.</summary>
+    public Dictionary<string, string> ApplicationAudiences { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Clients that always require a multifactor authentication context.</summary>
+    public string[] RequireMultiFactorFor { get; set; } = [];
+
+    /// <summary>Clients whose back-channel endpoint handles logout scoped to an OIDC session id.</summary>
+    public string[] SessionLogoutClients { get; set; } = [];
 
     /// <summary>
     /// Signs and encrypts tokens with keys that live only in memory. For tests: every restart invalidates
@@ -67,11 +81,23 @@ public static class OidcServerSetup
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
 
-        var options = configuration.GetSection(OidcServerOptions.SectionName).Get<OidcServerOptions>() ?? new OidcServerOptions();
+        var section = configuration.GetSection(OidcServerOptions.SectionName);
+        var options = section.Get<OidcServerOptions>() ?? new OidcServerOptions();
+        services.AddOptions<OidcServerOptions>().Bind(section)
+            .Validate(settings => settings.ApplicationAudiences.Values.All(audience => !string.IsNullOrWhiteSpace(audience)
+                && audience != ApplicationTokens.Audience && audience != ConnectController.UserInfoAudience),
+                "Application audiences must be non-empty and distinct from the portal's own endpoints.")
+            .ValidateOnStart();
+        services.AddSingleton(provider => provider.GetRequiredService<IOptions<OidcServerOptions>>().Value);
 
         services.AddOpenIddict()
             .AddServer(server =>
             {
+                if (options.Issuer is { } issuer)
+                {
+                    server.SetIssuer(issuer);
+                }
+
                 server.SetAuthorizationEndpointUris("connect/authorize")
                     .SetTokenEndpointUris("connect/token")
                     .SetUserInfoEndpointUris("connect/userinfo")
@@ -124,16 +150,18 @@ public static class OidcServerSetup
                     ConnectController.GroupsClaim,
                     Claims.AuthenticationMethodReference,
                     Claims.AuthenticationTime,
+                    ConnectController.AuthenticationContextClaim,
                     .. StandardClaims.Types,
                 ]);
 
                 // Tells applications that the portal posts logout tokens to the back-channel logout URI registered
-                // for them (OpenID Connect Back-Channel Logout 1.0). The tokens name the user (sub), not a session.
+                // for them (OpenID Connect Back-Channel Logout 1.0).
                 server.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
                     handler.UseInlineHandler(context =>
                     {
                         context.Metadata["backchannel_logout_supported"] = true;
-                        context.Metadata["backchannel_logout_session_supported"] = false;
+                        var settings = context.Transaction.GetHttpRequest()?.HttpContext.RequestServices.GetRequiredService<OidcServerOptions>();
+                        context.Metadata["backchannel_logout_session_supported"] = settings?.SessionLogoutClients.Length > 0;
                         context.Metadata["acr_values_supported"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { ConnectController.MultiFactorAcr });
 
                         return default;
@@ -161,6 +189,7 @@ public static class OidcServerSetup
             {
                 // Lets the userinfo endpoint authenticate the access tokens this server issued.
                 validation.UseLocalServer();
+                validation.EnableTokenEntryValidation();
                 validation.UseAspNetCore();
             });
 

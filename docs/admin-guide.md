@@ -119,6 +119,10 @@ owner can set one there. Two-factor requirements still apply after an external s
 
 ## 7. Sessions and security incidents
 
+In **Users**, open the account's actions menu to suspend or reactivate it. Suspension blocks sign-in and revokes
+existing portal sessions, personal access tokens and application access. The account, memberships, grants and audit
+history are retained. The person signs in again after reactivation.
+
 - A person reports a lost laptop: Users → the person → **Sessions** → end the session on that device (or all).
   Ask them to change their password, which also ends every other session.
 - A suspected account takeover: end all sessions, reset the second factor and passkeys, revoke personal access

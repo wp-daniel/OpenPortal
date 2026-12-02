@@ -32,9 +32,9 @@ export const authApi = {
    * Signing in changes the identity the antiforgery token is bound to, so the cached token is discarded on
    * both success and failure. Keeping the pre-sign-in token would make the first write after sign-in fail.
    */
-  async login(email: string, password: string, rememberMe: boolean): Promise<Session> {
+  async login(email: string, password: string, rememberMe: boolean, requireMultiFactor = false): Promise<Session> {
     try {
-      return await api.post<Session>('/api/auth/login', { email, password, rememberMe })
+      return await api.post<Session>('/api/auth/login', { email, password, rememberMe, requireMultiFactor })
     } finally {
       invalidateAntiforgeryToken()
     }

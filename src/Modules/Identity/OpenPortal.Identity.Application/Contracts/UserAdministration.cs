@@ -28,7 +28,14 @@ public sealed record UserSummaryDto(
     bool PendingApproval,
     string Origin,
     DateTimeOffset? DeletionScheduledAtUtc,
-    int PasskeyCount = 0);
+    int PasskeyCount = 0,
+    bool IsSuspended = false);
+
+public sealed class SetUserSuspensionRequest
+{
+    [Required]
+    public bool? Suspended { get; init; }
+}
 
 /// <summary>Values of <see cref="UserSummaryDto.Origin"/>.</summary>
 public static class AccountOrigins
@@ -86,6 +93,7 @@ public static class UserStatusFilter
 {
     public const string Active = "active";
     public const string Locked = "locked";
+    public const string Suspended = "suspended";
     public const string Unconfirmed = "unconfirmed";
 
     /// <summary>Self-registered, waiting for an administrator.</summary>

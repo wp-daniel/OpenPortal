@@ -82,6 +82,10 @@ signing key IDs in JWKS. Check backup access and retention as you would for the 
 
 ## Behind a reverse proxy
 
+Set `Oidc:Issuer` to the canonical public issuer URI when the portal is served behind a proxy or using several
+instances. Use the same URI the applications configure as their authority. New OIDC authorizations also remember
+their issuer, so scheduled expiry jobs can sign back-channel logout requests without an HTTP request context.
+
 Terminate TLS in a proxy (Caddy, Traefik, nginx, a cloud load balancer) and forward to port 8080. Then:
 
 - `ReverseProxy:Enabled=true`, so the portal reads the client's address and the `https` scheme from

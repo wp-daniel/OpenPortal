@@ -447,6 +447,7 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
         }
 
         var subject = application.ToAuditSubject();
+        await _clients.RevokeAsync(application.ClientId, userIds: null, cancellationToken).ConfigureAwait(false);
 
         await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {

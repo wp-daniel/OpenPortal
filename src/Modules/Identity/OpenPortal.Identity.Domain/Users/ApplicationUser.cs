@@ -101,6 +101,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// </summary>
     public bool PendingApproval { get; private set; }
 
+    public bool IsSuspended { get; private set; }
+
+    public void SetSuspension(bool suspended) => IsSuspended = suspended;
+
     /// <summary>Holds a new self-registered account until an administrator approves it.</summary>
     public void RequireApproval()
     {

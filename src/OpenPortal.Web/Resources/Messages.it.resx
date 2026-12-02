@@ -2222,4 +2222,13 @@
   <data name="system.alert.title" xml:space="preserve"><value>Operazioni da controllare</value></data>
   <data name="system.alert.delivery_one" xml:space="preserve"><value>Una consegna non è riuscita.</value></data>
   <data name="system.alert.delivery_other" xml:space="preserve"><value>{count} consegne non sono riuscite.</value></data>
+  <data name="users.status.suspended" xml:space="preserve"><value>Sospeso</value></data>
+  <data name="users.suspension.suspend" xml:space="preserve"><value>Sospendi account</value></data>
+  <data name="users.suspension.reactivate" xml:space="preserve"><value>Riattiva account</value></data>
+  <data name="users.suspension.suspendDescription" xml:space="preserve"><value>L’accesso viene bloccato e le sessioni e i token esistenti vengono revocati.</value></data>
+  <data name="users.suspension.reactivateDescription" xml:space="preserve"><value>La persona potrà accedere di nuovo con le sue credenziali.</value></data>
+  <data name="users.suspension.reactivated" xml:space="preserve"><value>Account riattivato</value></data>
+  <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>Non puoi sospendere il tuo account.</value></data>
+  <data name="audit.action.user.suspended" xml:space="preserve"><value>Account sospeso</value></data>
+  <data name="audit.action.user.reactivated" xml:space="preserve"><value>Account riattivato</value></data>
 </root>
