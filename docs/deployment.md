@@ -218,7 +218,9 @@ not allowed.
 
 Every instance runs the same sweeps. Access expiry runs every minute, access reviews and the notification
 digest every 15 minutes, account deletion and session retention every hour, and audit and notification
-retention every day. **Security → System** shows the last run, duration and outcome persisted across
+retention every day. The access expiry sweep also forwards pending application logouts after a restart. Multiple
+instances can run it against the same database because each pending message is leased before forwarding.
+**Security → System** shows the last run, duration and outcome persisted across
 instances, up to 50 recent runs, and an audited manual trigger. The notification retention sweep removes job
 history older than 30 days. The `background-jobs` readiness check reports failures and overdue jobs as degraded.
 

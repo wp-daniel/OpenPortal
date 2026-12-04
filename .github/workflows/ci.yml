@@ -22,7 +22,8 @@ env:
 
 jobs:
   client:
-    name: Client (lint, build, browser tests)
+    # The required status check on main uses this name.
+    name: Client (lint, i18n, type-check, build)
     runs-on: ubuntu-latest
     defaults:
       run:

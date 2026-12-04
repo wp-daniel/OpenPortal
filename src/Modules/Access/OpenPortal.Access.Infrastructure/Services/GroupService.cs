@@ -225,12 +225,8 @@ internal sealed class GroupService : IGroupService
 
         // Members and grants go with the group through the cascading foreign keys.
         _db.Groups.Remove(group);
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        foreach (var application in applications)
-        {
-            await _access.RevokeIfNoLongerAllowedAsync(application, memberIds, cancellationToken).ConfigureAwait(false);
-        }
+        _graph.Invalidate();
+        await _access.SaveAndRevokeAsync(applications, memberIds, cancellationToken).ConfigureAwait(false);
 
         await _audit.RecordAsync(
                 AuditEvent.Succeeded(
@@ -325,13 +321,9 @@ internal sealed class GroupService : IGroupService
 
         if (group.RemoveMember(userId))
         {
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
             var groups = await _graph.AncestorsAndSelfAsync([group.Id], cancellationToken).ConfigureAwait(false);
-            foreach (var application in await GrantedApplicationsAsync(groups, cancellationToken).ConfigureAwait(false))
-            {
-                await _access.RevokeIfNoLongerAllowedAsync(application, [userId], cancellationToken).ConfigureAwait(false);
-            }
+            var applications = await GrantedApplicationsAsync(groups, cancellationToken).ConfigureAwait(false);
+            await _access.SaveAndRevokeAsync(applications, [userId], cancellationToken).ConfigureAwait(false);
 
             await _audit.RecordAsync(
                     AuditEvent.Succeeded(
@@ -425,13 +417,8 @@ internal sealed class GroupService : IGroupService
                 .ConfigureAwait(false);
 
             _db.GroupNestings.Remove(nesting);
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             _graph.Invalidate();
-
-            foreach (var application in applications)
-            {
-                await _access.RevokeIfNoLongerAllowedAsync(application, members, cancellationToken).ConfigureAwait(false);
-            }
+            await _access.SaveAndRevokeAsync(applications, members, cancellationToken).ConfigureAwait(false);
 
             var childName = await _db.Groups.Where(candidate => candidate.Id == childGroupId).Select(candidate => candidate.Name)
                 .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);

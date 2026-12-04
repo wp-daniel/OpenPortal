@@ -72,6 +72,9 @@ portal session, never opens these endpoints.
   Add a client ID to `Oidc:SessionLogoutClients` once its back-channel endpoint handles `sid`. For these clients a
   browser sign-in gets its own `sid`, and ending that portal session revokes its tokens and sends logout scoped to
   that session. An application grant withdrawal still ends all of the user's sessions for that application.
+  The Access database commits grant withdrawal, token revocation and the logout draft together. If the handoff to
+  the delivery queue is interrupted, the scheduled access sweep resumes it. A retry reuses the message ID and
+  the original revocation time.
 - **Sign-out from the application** goes to `/connect/endsession` with `id_token_hint`; without the hint the
   portal asks the user to confirm, so a link elsewhere cannot sign anyone out.
 - **Revocation and introspection**: `/connect/revoke` (any client) and `/connect/introspect` (confidential

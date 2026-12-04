@@ -9,16 +9,17 @@ internal sealed class AccessUserMaintenance : IAccessUserMaintenance
 {
     private readonly AccessDbContext _db;
     private readonly OidcClientRegistry _clients;
+    private readonly AccessLogoutOutbox _outbox;
 
-    public AccessUserMaintenance(AccessDbContext db, OidcClientRegistry clients)
+    public AccessUserMaintenance(AccessDbContext db, OidcClientRegistry clients, AccessLogoutOutbox outbox)
     {
         _db = db;
         _clients = clients;
+        _outbox = outbox;
     }
 
-    public async Task ForgetUserAsync(Guid userId, CancellationToken cancellationToken)
+    public Task ForgetUserAsync(Guid userId, CancellationToken cancellationToken) => _outbox.CommitAsync(async () =>
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await _db.UserGrants
             .Where(grant => grant.UserId == userId)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
@@ -35,11 +36,9 @@ internal sealed class AccessUserMaintenance : IAccessUserMaintenance
             .Where(member => member.UserId == userId)
             .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
         // Nothing grants the account anything any more; its tokens go in every application at once.
         await RevokeTokensAsync(userId, cancellationToken).ConfigureAwait(false);
-    }
+    }, cancellationToken);
 
     public Task RevokeTokensAsync(Guid userId, CancellationToken cancellationToken) =>
         _clients.RevokeUserAsync(userId, cancellationToken);

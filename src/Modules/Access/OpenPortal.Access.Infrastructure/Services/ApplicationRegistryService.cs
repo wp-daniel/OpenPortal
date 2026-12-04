@@ -20,6 +20,7 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
     private readonly IClock _clock;
     private readonly IAuditTrail _audit;
     private readonly WebhookSecretProtector _webhookSecrets;
+    private readonly AccessLogoutOutbox _logoutOutbox;
 
     public ApplicationRegistryService(
         AccessDbContext db,
@@ -27,9 +28,11 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
         IAccessAdminAuthorization authorization,
         IClock clock,
         IAuditTrail audit,
-        WebhookSecretProtector webhookSecrets)
+        WebhookSecretProtector webhookSecrets,
+        AccessLogoutOutbox logoutOutbox)
     {
         _webhookSecrets = webhookSecrets;
+        _logoutOutbox = logoutOutbox;
         _db = db;
         _clients = clients;
         _authorization = authorization;
@@ -447,18 +450,17 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
         }
 
         var subject = application.ToAuditSubject();
-        await _clients.RevokeAsync(application.ClientId, userIds: null, cancellationToken).ConfigureAwait(false);
 
-        await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        await _logoutOutbox.CommitAsync(async () =>
         {
+            await _clients.RevokeAsync(application.ClientId, userIds: null, cancellationToken).ConfigureAwait(false);
             await _clients.DeleteAsync(application.ClientId, cancellationToken).ConfigureAwait(false);
 
             // Grants and roles go with the application through the cascading foreign keys.
             _db.Applications.Remove(application);
             await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        }
+        }, cancellationToken).ConfigureAwait(false);
 
         await _audit.RecordAsync(AuditEvent.Succeeded(AccessAuditActions.ApplicationDeleted, subject), cancellationToken)
             .ConfigureAwait(false);
@@ -628,6 +630,7 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        await _logoutOutbox.ForwardStagedAsync(cancellationToken).ConfigureAwait(false);
         await _audit.RecordAsync(AuditEvent.Succeeded(auditAction, application.ToAuditSubject()), cancellationToken).ConfigureAwait(false);
 
         return Result<ApplicationDto>.Success(await ToDtoAsync(application, cancellationToken).ConfigureAwait(false));

@@ -51,11 +51,14 @@ internal sealed partial class AccessExpiryService : BackgroundService
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
         var access = scope.ServiceProvider.GetRequiredService<AccessQueries>();
+        var logoutOutbox = scope.ServiceProvider.GetRequiredService<AccessLogoutOutbox>();
         var graph = scope.ServiceProvider.GetRequiredService<GroupGraph>();
         var directory = scope.ServiceProvider.GetRequiredService<IUserDirectory>();
         var audit = scope.ServiceProvider.GetRequiredService<IAuditTrail>();
         var now = _clock.UtcNow;
         var removed = 0;
+
+        await logoutOutbox.ForwardDueAsync(cancellationToken).ConfigureAwait(false);
 
         await SendPersonalGrantRemindersAsync(db, scope.ServiceProvider.GetRequiredService<INotifier>(), now, cancellationToken)
             .ConfigureAwait(false);
@@ -66,16 +69,22 @@ internal sealed partial class AccessExpiryService : BackgroundService
         foreach (var grant in userGrants)
         {
             var application = await db.Applications.SingleOrDefaultAsync(candidate => candidate.Id == grant.ApplicationId, cancellationToken).ConfigureAwait(false);
-            // An approval or a manual grant can renew the row after the sweep selected it.
-            var deleted = await db.UserGrants.Where(candidate => candidate.ApplicationId == grant.ApplicationId
-                    && candidate.UserId == grant.UserId && candidate.ExpiresAtUtc != null && candidate.ExpiresAtUtc <= now)
-                .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+            var deleted = 0;
+            await logoutOutbox.CommitAsync(async () =>
+            {
+                // An approval or a manual grant can renew the row after the sweep selected it.
+                deleted = await db.UserGrants.Where(candidate => candidate.ApplicationId == grant.ApplicationId
+                        && candidate.UserId == grant.UserId && candidate.ExpiresAtUtc != null && candidate.ExpiresAtUtc <= now)
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                if (deleted > 0 && application is not null)
+                {
+                    await access.RevokeIfNoLongerAllowedAsync(application, [grant.UserId], cancellationToken).ConfigureAwait(false);
+                }
+            }, cancellationToken).ConfigureAwait(false);
             if (deleted == 0 || application is null)
             {
                 continue;
             }
-
-            await access.RevokeIfNoLongerAllowedAsync(application, [grant.UserId], cancellationToken).ConfigureAwait(false);
 
             await audit.RecordAsync(
                     new AuditEvent
@@ -101,8 +110,7 @@ internal sealed partial class AccessExpiryService : BackgroundService
             var members = await graph.MembersOfGroupAsync(grant.GroupId, cancellationToken).ConfigureAwait(false);
 
             db.GroupGrants.Remove(grant);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-            await access.RevokeIfNoLongerAllowedAsync(application, members, cancellationToken).ConfigureAwait(false);
+            await access.SaveAndRevokeAsync([application], members, cancellationToken).ConfigureAwait(false);
 
             await audit.RecordAsync(
                     new AuditEvent
@@ -134,12 +142,7 @@ internal sealed partial class AccessExpiryService : BackgroundService
                 .ConfigureAwait(false);
 
             db.GroupMembers.Remove(membership);
-            await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-            foreach (var application in applications)
-            {
-                await access.RevokeIfNoLongerAllowedAsync(application, [membership.UserId], cancellationToken).ConfigureAwait(false);
-            }
+            await access.SaveAndRevokeAsync(applications, [membership.UserId], cancellationToken).ConfigureAwait(false);
 
             await audit.RecordAsync(
                     new AuditEvent

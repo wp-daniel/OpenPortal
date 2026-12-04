@@ -28,6 +28,7 @@ internal sealed partial class AccessReviewService : IAccessReviewService
     private readonly IClock _clock;
     private readonly IAuditTrail _audit;
     private readonly INotifier _notifier;
+    private readonly AccessLogoutOutbox _logoutOutbox;
 
     public AccessReviewService(
         AccessDbContext db,
@@ -39,7 +40,8 @@ internal sealed partial class AccessReviewService : IAccessReviewService
         GroupGraph graph,
         IClock clock,
         IAuditTrail audit,
-        INotifier notifier)
+        INotifier notifier,
+        AccessLogoutOutbox logoutOutbox)
     {
         _db = db;
         _authorization = authorization;
@@ -51,6 +53,7 @@ internal sealed partial class AccessReviewService : IAccessReviewService
         _clock = clock;
         _audit = audit;
         _notifier = notifier;
+        _logoutOutbox = logoutOutbox;
     }
 
     public async Task<Result<IReadOnlyList<AccessReviewSummaryDto>>> ListAsync(CancellationToken cancellationToken)
@@ -293,6 +296,7 @@ internal sealed partial class AccessReviewService : IAccessReviewService
             return Result<AccessReviewDto>.Failure(AccessReviewErrors.ConcurrentChange);
         }
 
+        await _logoutOutbox.ForwardStagedAsync(cancellationToken).ConfigureAwait(false);
         foreach (var userId in revokedUsers)
         {
             await _grants.RecordRevocationAsync(application, userId, cancellationToken).ConfigureAwait(false);

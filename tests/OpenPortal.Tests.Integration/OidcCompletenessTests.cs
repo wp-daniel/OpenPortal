@@ -8,8 +8,13 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using OpenPortal.Access.Application.Abstractions;
+using OpenPortal.SharedKernel.Jobs;
+using OpenPortal.SharedKernel.Messaging;
+using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Oidc;
 
 namespace OpenPortal.Tests.Integration;
@@ -236,6 +241,77 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task A_failure_preparing_logout_leaves_the_grant_and_its_tokens_unchanged()
+    {
+        await using var host = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Scoped<IApplicationSessionLogout>(_ => new FailingLogoutPreparation()))));
+        var (admin, _) = await Scenario.AdminAsync(_factory, host);
+        using var administrator = admin;
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("logout-rollback"), Scenario.Password);
+        var (application, client, secret) = await Scenario.CreateApplicationAsync(admin, new { backChannelLogoutUri = LogoutUri });
+        var grantPath = $"/api/admin/access/applications/{application}/users/{user.Id}";
+        using var granted = await admin.PutAsync(grantPath, new { });
+        granted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var tokens = await Scenario.SignInToApplicationAsync(host, user, client, secret, "openid offline_access");
+
+        using var attempted = await admin.DeleteAsync(grantPath);
+        attempted.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        using var refreshed = await Scenario.RefreshAsync(host, client, secret, tokens.GetProperty("refresh_token").GetString()!);
+        refreshed.StatusCode.ShouldBe(HttpStatusCode.OK, await refreshed.Content.ReadAsStringAsync());
+        _backChannel.Requests.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_committed_logout_survives_an_interrupted_handoff_and_is_forwarded_once(bool alreadyEnqueued)
+    {
+        var clock = new RecoveryClock();
+        DateTimeOffset revokedAt;
+        await using (var interrupted = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IClock>(clock));
+            var existing = services.Last(descriptor => descriptor.ServiceType == typeof(IOutbox));
+            services.Replace(ServiceDescriptor.Singleton<IOutbox>(provider => new InterruptedLogoutDelivery(
+                (IOutbox)ActivatorUtilities.CreateInstance(provider, existing.ImplementationType!), alreadyEnqueued)));
+        })))
+        {
+            var (admin, _) = await Scenario.AdminAsync(_factory, interrupted);
+            using var administrator = admin;
+            var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("logout-recovery"), Scenario.Password);
+            var (application, client, secret) = await Scenario.CreateApplicationAsync(admin, new { backChannelLogoutUri = LogoutUri });
+            var grantPath = $"/api/admin/access/applications/{application}/users/{user.Id}";
+            using var granted = await admin.PutAsync(grantPath, new { });
+            granted.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var tokens = await Scenario.SignInToApplicationAsync(interrupted, user, client, secret, "openid offline_access");
+
+            using var revoked = await admin.DeleteAsync(grantPath);
+            revoked.StatusCode.ShouldBe(HttpStatusCode.NoContent, await revoked.Content.ReadAsStringAsync());
+            var relay = (InterruptedLogoutDelivery)interrupted.Services.GetRequiredService<IOutbox>();
+            revokedAt = JsonSerializer.Deserialize<BackChannelLogoutPayload>(relay.Interrupted!.Payload)!.RevokedAt!.Value;
+            using var http = interrupted.CreateClient();
+            http.DefaultRequestHeaders.Authorization = new("Bearer", tokens.GetProperty("access_token").GetString());
+            using var expired = await http.GetAsync("/connect/userinfo");
+            expired.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+            _backChannel.Requests.Count.ShouldBe(alreadyEnqueued ? 1 : 0);
+        }
+
+        clock.Advance(TimeSpan.FromMinutes(2));
+        await using var restarted = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IClock>(clock))));
+        await using var replica = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IClock>(clock))));
+        var jobs = restarted.Services.GetRequiredService<IJobRegistry>();
+        var replicaJobs = replica.Services.GetRequiredService<IJobRegistry>();
+        await Task.WhenAll(jobs.RunAsync("access.expiry", CancellationToken.None), replicaJobs.RunAsync("access.expiry", CancellationToken.None));
+        await jobs.RunAsync("access.expiry", CancellationToken.None);
+        var delivered = _backChannel.Requests.Single();
+        delivered.Uri.ShouldBe(LogoutUri);
+        var logout = Scenario.ReadJwtPayload(HttpUtility.ParseQueryString(delivered.Body)["logout_token"]!);
+        logout.GetProperty("openportal_revoked_at").GetInt64().ShouldBe(revokedAt.ToUnixTimeMilliseconds());
+    }
+
+    [Fact]
     public async Task Ending_one_portal_session_revokes_only_that_oidc_session()
     {
         using var discovery = _host.CreateClient();
@@ -357,6 +433,46 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
         using var response = await Scenario.TokenAsync(_host, form);
 
         return await Scenario.JsonAsync(response, HttpStatusCode.OK);
+    }
+
+    private sealed class FailingLogoutPreparation : IApplicationSessionLogout
+    {
+        public Task<IReadOnlyList<OutboxMessageDraft>> PrepareAsync(string? subject, string? clientKey, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("Simulated failure before the revocation can commit.");
+    }
+
+    private sealed class InterruptedLogoutDelivery(IOutbox inner, bool alreadyEnqueued) : IOutbox
+    {
+        public OutboxMessageDraft? Interrupted { get; private set; }
+
+        public async Task EnqueueAsync(OutboxMessageDraft message, CancellationToken cancellationToken)
+        {
+            if (message.Type != BackChannelLogoutHandler.MessageType)
+            {
+                await inner.EnqueueAsync(message, cancellationToken);
+                return;
+            }
+
+            if (alreadyEnqueued)
+            {
+                await inner.EnqueueAsync(message, cancellationToken);
+            }
+
+            Interrupted = message;
+            throw new InvalidOperationException("Simulated interruption during the handoff to the delivery outbox.");
+        }
+
+        public Task EnqueueAsync(IReadOnlyCollection<OutboxMessageDraft> messages, CancellationToken cancellationToken) =>
+            inner.EnqueueAsync(messages, cancellationToken);
+    }
+
+    private sealed class RecoveryClock : IClock
+    {
+        private long _offsetTicks;
+
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow.AddTicks(Interlocked.Read(ref _offsetTicks));
+
+        public void Advance(TimeSpan offset) => Interlocked.Add(ref _offsetTicks, offset.Ticks);
     }
 
     /// <summary>Records what the portal posts to applications, and answers 200.</summary>

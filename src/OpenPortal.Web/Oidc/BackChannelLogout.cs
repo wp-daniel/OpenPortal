@@ -68,14 +68,24 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
         await NotifyAsync(userId.ToString(), null, legacyOnly: true, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task NotifyAsync(string? subject, string? clientKey, CancellationToken cancellationToken) =>
+    private Task NotifyAsync(string? subject, string? clientKey, CancellationToken cancellationToken) =>
         NotifyAsync(subject, clientKey, legacyOnly: false, cancellationToken);
 
     private async Task NotifyAsync(string? subject, string? clientKey, bool legacyOnly, CancellationToken cancellationToken)
     {
+        var messages = await PrepareAsync(subject, clientKey, legacyOnly, cancellationToken).ConfigureAwait(false);
+        await _outbox.EnqueueAsync(messages, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<OutboxMessageDraft>> PrepareAsync(string? subject, string? clientKey, CancellationToken cancellationToken) =>
+        PrepareAsync(subject, clientKey, legacyOnly: false, cancellationToken);
+
+    private async Task<IReadOnlyList<OutboxMessageDraft>> PrepareAsync(
+        string? subject, string? clientKey, bool legacyOnly, CancellationToken cancellationToken)
+    {
         if (subject is null && clientKey is null)
         {
-            return;
+            return [];
         }
 
         var revokedAt = _time.GetUtcNow();
@@ -95,7 +105,7 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
             messages.Add(Draft(message));
         }
 
-        await _outbox.EnqueueAsync(messages, cancellationToken).ConfigureAwait(false);
+        return messages;
     }
 
     public async Task CloseSessionsAsync(Guid userId, IReadOnlyCollection<string> sessionKeys, CancellationToken cancellationToken)

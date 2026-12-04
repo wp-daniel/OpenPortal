@@ -52,6 +52,7 @@ public sealed class AccessDbContext : DbContext
     public DbSet<Domain.Reviews.AccessReview> AccessReviews => Set<Domain.Reviews.AccessReview>();
 
     public DbSet<Domain.Reviews.AccessReviewSchedule> AccessReviewSchedules => Set<Domain.Reviews.AccessReviewSchedule>();
+    internal DbSet<PendingApplicationLogout> PendingApplicationLogouts => Set<PendingApplicationLogout>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

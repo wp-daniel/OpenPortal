@@ -19,13 +19,15 @@ internal sealed class AccessQueries
     private readonly OidcClientRegistry _clients;
     private readonly GroupGraph _graph;
     private readonly IClock _clock;
+    private readonly AccessLogoutOutbox _outbox;
 
-    public AccessQueries(AccessDbContext db, OidcClientRegistry clients, GroupGraph graph, IClock clock)
+    public AccessQueries(AccessDbContext db, OidcClientRegistry clients, GroupGraph graph, IClock clock, AccessLogoutOutbox outbox)
     {
         _db = db;
         _clients = clients;
         _graph = graph;
         _clock = clock;
+        _outbox = outbox;
     }
 
     /// <summary>
@@ -133,8 +135,18 @@ internal sealed class AccessQueries
         return names.Order(StringComparer.Ordinal).ToList();
     }
 
+    public Task SaveAndRevokeAsync(IEnumerable<PortalApplication> applications, IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken) =>
+        _outbox.CommitAsync(async () =>
+        {
+            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var application in applications)
+            {
+                await RevokeIfNoLongerAllowedAsync(application, userIds, cancellationToken).ConfigureAwait(false);
+            }
+        }, cancellationToken);
+
     /// <summary>
-    /// After a grant or membership was removed, revokes the tokens of each user who no longer holds any
+    /// After a grant or membership was removed inside the current transaction, revokes the tokens of each user who no longer holds any
     /// grant on the application. Users who still have access another way keep their session.
     /// </summary>
     public async Task RevokeIfNoLongerAllowedAsync(
@@ -142,6 +154,11 @@ internal sealed class AccessQueries
         IEnumerable<Guid> userIds,
         CancellationToken cancellationToken)
     {
+        if (_db.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Grant changes and their revocations must share a transaction.");
+        }
+
         var lost = new List<Guid>();
 
         foreach (var userId in userIds.Distinct())

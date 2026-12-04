@@ -197,9 +197,7 @@ internal sealed class UserGrantOperations
         }
 
         _db.UserGrants.Remove(grant);
-        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-
-        await _access.RevokeIfNoLongerAllowedAsync(application, [userId], cancellationToken).ConfigureAwait(false);
+        await _access.SaveAndRevokeAsync([application], [userId], cancellationToken).ConfigureAwait(false);
 
         await RecordRevocationAsync(application, userId, cancellationToken).ConfigureAwait(false);
         return true;
