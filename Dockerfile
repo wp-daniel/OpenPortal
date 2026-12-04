@@ -24,7 +24,7 @@ RUN npm run lint && npm run build
 # The server. Restore first, from the project files alone, so a code change does not invalidate the package layer.
 # global.json is left out on purpose: the image's SDK is the 10.0 band it was built from.
 # ---------------------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props ./
 COPY src/OpenPortal.SharedKernel/*.csproj src/OpenPortal.SharedKernel/
@@ -60,7 +60,7 @@ COPY --from=client /src/src/OpenPortal.Web/ClientApp/dist/ /app/wwwroot/
 # ---------------------------------------------------------------------------------------------------------------
 # Runtime: the ASP.NET Core image, no SDK, no Node.
 # ---------------------------------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 WORKDIR /app
 
 RUN mkdir -p /data && chown app:app /data
