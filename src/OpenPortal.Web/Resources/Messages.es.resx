@@ -2231,4 +2231,16 @@
   <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>No puedes suspender tu propia cuenta.</value></data>
   <data name="audit.action.user.suspended" xml:space="preserve"><value>Cuenta suspendida</value></data>
   <data name="audit.action.user.reactivated" xml:space="preserve"><value>Cuenta reactivada</value></data>
+  <data name="applications.oidc.title" xml:space="preserve"><value>OpenID Connect</value></data>
+  <data name="applications.oidc.audience" xml:space="preserve"><value>Audiencia de la API</value></data>
+  <data name="applications.oidc.audienceHint" xml:space="preserve"><value>Deja el campo vacío para usar la configuración del despliegue o el ID del cliente.</value></data>
+  <data name="applications.oidc.mfa" xml:space="preserve"><value>Requerir autenticación multifactor</value></data>
+  <data name="applications.oidc.sessionLogout" xml:space="preserve"><value>Cerrar solo la sesión actual</value></data>
+  <data name="applications.oidc.sessionLogoutHint" xml:space="preserve"><value>Requiere un URI de cierre back-channel y que la aplicación admita la declaración sid.</value></data>
+  <data name="applications.oidc.existingSessions" xml:space="preserve"><value>Si cambias esta política, se cierran las sesiones activas de la aplicación.</value></data>
+  <data name="error.access.application_audience_invalid" xml:space="preserve"><value>Introduce una audiencia de hasta 256 caracteres, sin espacios ni el prefijo reservado urn:openportal:.</value></data>
+  <data name="error.access.session_logout_needs_back_channel" xml:space="preserve"><value>El cierre de una sola sesión requiere un URI de cierre back-channel.</value></data>
+  <data name="selectOrganization.empty" xml:space="preserve"><value>No hay organizaciones disponibles</value></data>
+  <data name="selectOrganization.emptyHint" xml:space="preserve"><value>Pide a un administrador que te añada a una organización y vuelve a intentarlo desde la aplicación.</value></data>
+  <data name="selectOrganization.search" xml:space="preserve"><value>Buscar organizaciones</value></data>
 </root>

@@ -2231,4 +2231,16 @@
   <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>Vous ne pouvez pas suspendre votre propre compte.</value></data>
   <data name="audit.action.user.suspended" xml:space="preserve"><value>Compte suspendu</value></data>
   <data name="audit.action.user.reactivated" xml:space="preserve"><value>Compte réactivé</value></data>
+  <data name="applications.oidc.title" xml:space="preserve"><value>OpenID Connect</value></data>
+  <data name="applications.oidc.audience" xml:space="preserve"><value>Audience de l’API</value></data>
+  <data name="applications.oidc.audienceHint" xml:space="preserve"><value>Laissez ce champ vide pour utiliser la configuration du déploiement ou l’identifiant du client.</value></data>
+  <data name="applications.oidc.mfa" xml:space="preserve"><value>Exiger l’authentification multifacteur</value></data>
+  <data name="applications.oidc.sessionLogout" xml:space="preserve"><value>Fermer uniquement la session en cours</value></data>
+  <data name="applications.oidc.sessionLogoutHint" xml:space="preserve"><value>Nécessite une URI de déconnexion back-channel et une application qui prend en charge la revendication sid.</value></data>
+  <data name="applications.oidc.existingSessions" xml:space="preserve"><value>La modification de cette politique met fin aux sessions actives de l’application.</value></data>
+  <data name="error.access.application_audience_invalid" xml:space="preserve"><value>Saisissez une audience de 256 caractères au plus, sans espaces ni préfixe réservé urn:openportal:.</value></data>
+  <data name="error.access.session_logout_needs_back_channel" xml:space="preserve"><value>La fermeture d’une seule session nécessite une URI de déconnexion back-channel.</value></data>
+  <data name="selectOrganization.empty" xml:space="preserve"><value>Aucune organisation disponible</value></data>
+  <data name="selectOrganization.emptyHint" xml:space="preserve"><value>Demandez à un administrateur de vous ajouter à une organisation, puis réessayez depuis l’application.</value></data>
+  <data name="selectOrganization.search" xml:space="preserve"><value>Rechercher des organisations</value></data>
 </root>

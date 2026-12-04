@@ -1,8 +1,7 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { admin, create, password, signIn } from './fixtures.js'
 
-const admin = 'browser-admin@example.test'
 const user = 'browser-user@example.test'
-const password = 'Portal-Browser-9'
 const appName = 'Reporting portal'
 const appUrl = 'https://reporting.example.test/'
 
@@ -28,6 +27,12 @@ test('a user requests access and a renewal from Home and an administrator approv
     await expect(member.getByRole('heading', { name: appName })).toBeVisible()
     const open = member.getByRole('link', { name: /Open Reporting portal/ })
     await expect(open).toHaveCount(0)
+    const requestAccess = member.getByRole('button', { name: 'Request access', exact: true })
+    await requestAccess.focus()
+    await member.keyboard.press('Enter')
+    await expect(member.getByRole('dialog')).toBeVisible()
+    await member.keyboard.press('Escape')
+    await expect(requestAccess).toBeFocused()
     await request(member, 'Request access', 'Quarterly reporting')
     await expect(member.getByRole('button', { name: 'Withdraw', exact: true })).toBeVisible()
 
@@ -78,22 +83,6 @@ test('an administrator can suspend and reactivate an account from the users list
     await memberContext.close()
   }
 })
-
-async function signIn(page: Page, email: string) {
-  await page.goto('/sign-in')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password', { exact: true }).fill(password)
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Your applications' })).toBeVisible()
-}
-
-async function create(api: APIRequestContext, path: string, data: object) {
-  const token = await api.get('/api/auth/antiforgery')
-  expect(token.ok()).toBe(true)
-  const { headerName, requestToken } = await token.json()
-  const response = await api.post(path, { headers: { [headerName]: requestToken }, data })
-  expect(response.status(), await response.text()).toBe(201)
-}
 
 async function request(page: Page, action: string, reason: string) {
   await page.getByRole('button', { name: action, exact: true }).click()

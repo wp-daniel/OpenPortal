@@ -8,6 +8,7 @@ using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Server;
 using OpenPortal.Access.Application.Abstractions;
+using OpenPortal.Access.Application.Contracts;
 using OpenPortal.SharedKernel.Messaging;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -51,8 +52,6 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
         _oidc = oidc;
     }
 
-    internal bool UsesSessionLogout(string clientId) => _oidc.SessionLogoutClients.Contains(clientId, StringComparer.Ordinal);
-
     internal static string SessionId(string sessionKey) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(sessionKey)));
 
@@ -95,9 +94,8 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
         await foreach (var authorization in _authorizations.FindAsync(subject, clientKey, Statuses.Valid, type: null,
                            scopes: null, cancellationToken).ConfigureAwait(false))
         {
-            var message = await CreatePayloadAsync(authorization, revokedAt, sid: null, cancellationToken).ConfigureAwait(false);
-            if (message is null || (legacyOnly && UsesSessionLogout(message.ClientId))
-                || !notified.Add((message.Issuer, message.ClientId, message.Subject)))
+            var message = await CreatePayloadAsync(authorization, revokedAt, sid: null, cancellationToken, legacyOnly).ConfigureAwait(false);
+            if (message is null || !notified.Add((message.Issuer, message.ClientId, message.Subject)))
             {
                 continue;
             }
@@ -110,7 +108,7 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
 
     public async Task CloseSessionsAsync(Guid userId, IReadOnlyCollection<string> sessionKeys, CancellationToken cancellationToken)
     {
-        if (sessionKeys.Count == 0 || _oidc.SessionLogoutClients.Length == 0)
+        if (sessionKeys.Count == 0)
         {
             return;
         }
@@ -147,7 +145,7 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
     }
 
     private async Task<BackChannelLogoutPayload?> CreatePayloadAsync(
-        object authorization, DateTimeOffset revokedAt, string? sid, CancellationToken cancellationToken)
+        object authorization, DateTimeOffset revokedAt, string? sid, CancellationToken cancellationToken, bool legacyOnly = false)
     {
         if (await _authorizations.GetSubjectAsync(authorization, cancellationToken).ConfigureAwait(false) is not { } subject
             || await _authorizations.GetApplicationIdAsync(authorization, cancellationToken).ConfigureAwait(false) is not { } key
@@ -158,6 +156,13 @@ public sealed class BackChannelLogoutNotifier : IApplicationSessionLogout
         }
 
         var properties = await _applications.GetPropertiesAsync(application, cancellationToken).ConfigureAwait(false);
+        if (legacyOnly && (_oidc.SessionLogoutClients.Contains(clientId, StringComparer.Ordinal)
+            || properties.TryGetValue(OidcApplicationProperties.SessionLogout, out var scoped)
+            && scoped.ValueKind == JsonValueKind.True))
+        {
+            return null;
+        }
+
         var authorizationProperties = await _authorizations.GetPropertiesAsync(authorization, cancellationToken).ConfigureAwait(false);
         var issuer = Property(authorizationProperties, IssuerProperty) ?? Issuer();
         return issuer is not null && Property(properties, BackChannelLogoutHandler.LogoutUriProperty) is { Length: > 0 } uri
@@ -195,8 +200,7 @@ public sealed partial class BackChannelLogoutHandler : IOutboxHandler
 
     public const string HttpClientName = "OpenPortal.BackChannelLogout";
 
-    /// <summary>Kept in step with <c>OidcClientRegistry.BackChannelLogoutProperty</c> in the Access module.</summary>
-    public const string LogoutUriProperty = "backchannel_logout_uri";
+    public const string LogoutUriProperty = OidcApplicationProperties.BackChannelLogoutUri;
 
     private const string LogoutEvent = "http://schemas.openid.net/event/backchannel-logout";
 

@@ -2231,4 +2231,16 @@
   <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>You cannot suspend your own account.</value></data>
   <data name="audit.action.user.suspended" xml:space="preserve"><value>Suspended account</value></data>
   <data name="audit.action.user.reactivated" xml:space="preserve"><value>Reactivated account</value></data>
+  <data name="applications.oidc.title" xml:space="preserve"><value>OpenID Connect</value></data>
+  <data name="applications.oidc.audience" xml:space="preserve"><value>API audience</value></data>
+  <data name="applications.oidc.audienceHint" xml:space="preserve"><value>Leave blank to use the deployment setting or the client ID.</value></data>
+  <data name="applications.oidc.mfa" xml:space="preserve"><value>Require multifactor authentication</value></data>
+  <data name="applications.oidc.sessionLogout" xml:space="preserve"><value>Sign out only the current session</value></data>
+  <data name="applications.oidc.sessionLogoutHint" xml:space="preserve"><value>Requires a back-channel URI and an application that supports the sid claim.</value></data>
+  <data name="applications.oidc.existingSessions" xml:space="preserve"><value>Changing this policy ends existing application sessions.</value></data>
+  <data name="error.access.application_audience_invalid" xml:space="preserve"><value>Use an audience up to 256 characters long, without whitespace or the reserved urn:openportal: prefix.</value></data>
+  <data name="error.access.session_logout_needs_back_channel" xml:space="preserve"><value>Session-specific logout requires a back-channel logout URI.</value></data>
+  <data name="selectOrganization.empty" xml:space="preserve"><value>No organizations available</value></data>
+  <data name="selectOrganization.emptyHint" xml:space="preserve"><value>Ask an administrator for membership and try again from the application.</value></data>
+  <data name="selectOrganization.search" xml:space="preserve"><value>Search organizations</value></data>
 </root>

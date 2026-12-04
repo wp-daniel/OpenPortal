@@ -25,6 +25,18 @@ jobs:
     # The required status check on main uses this name.
     name: Client (lint, i18n, type-check, build)
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      OPENPORTAL_BROWSER_REDIS: 127.0.0.1:6379
     defaults:
       run:
         working-directory: src/OpenPortal.Web/ClientApp
@@ -42,6 +54,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build ..
+      - run: dotnet build ../../../samples/OpenPortal.SampleApp
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v7

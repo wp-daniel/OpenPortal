@@ -69,10 +69,11 @@ portal session, never opens these endpoints.
   everywhere or their access ends, the portal posts a signed `logout_token` (OpenID Connect Back-Channel Logout 1.0, `typ`
   `logout+jwt`) to it; delivery is queued and retried. The package then rejects that user's cookie on the next
   request and, with `RevokeTokensOnSignOut`, revokes its refresh token when the user signs out locally.
-  The application stores logout timestamps in `IDistributedCache`. Use durable shared storage for it and share
-  Data Protection keys across application replicas so a logout received on one replica also ends sessions on the
-  others and survives an application restart.
-  Add a client ID to `Oidc:SessionLogoutClients` once its back-channel endpoint handles `sid`. For these clients a
+  Use durable shared storage for logout timestamps and share Data Protection keys across application replicas.
+  Set `OpenPortal:RequireSharedLogoutCache=true` to reject a missing or in-memory cache at startup. The sample's
+  Redis implementation of `IOpenPortalLogoutStore` keeps the latest timestamp atomically across replicas.
+  Enable **Sign out only the current session** in the application policy once its back-channel endpoint handles `sid`.
+  `Oidc:SessionLogoutClients` can also enable this from deployment configuration. For these clients a
   browser sign-in gets its own `sid`, and ending that portal session revokes its tokens and sends logout scoped to
   that session. An application grant withdrawal still ends all of the user's sessions for that application.
   The Access database commits grant withdrawal, token revocation and the logout draft together. If the handoff to
@@ -84,14 +85,21 @@ portal session, never opens these endpoints.
   clients). Access tokens are signed JWTs (not encrypted): an application's own API validates them with
   `services.AddAuthentication().AddOpenPortalApiAuthentication(configuration)` against the published keys. User access
   tokens name the client id as their API audience by default. To share one API across known clients, set
-  `Oidc:ApplicationAudiences:<client-id>` for each client, `OpenPortal:ApiAudience` on the API, and pass the allowed
+  the **API audience** in each application policy, `OpenPortal:ApiAudience` on the API, and pass the allowed
   client IDs to `AddOpenPortalApiAuthentication`. Portal management tokens use `urn:openportal:application-api`.
   During a rolling upgrade `OpenPortal:AllowLegacyAccessTokensWithoutAudience` can temporarily accept older audience-less
   access tokens. The API continues to enforce the audience of tokens that carry one.
+  Set `OpenPortal:ValidateApiTokensOnline=true` and configure the confidential client's credentials to check the
+  token at the introspection endpoint after local validation. The API rejects inactive tokens and requests whose
+  token status the authority cannot confirm. Use the same confidential client that received the user token.
 - **Step-up.** Tokens carry `amr` (`pwd`, `mfa`, `hwk`, `user`). Ask for `acr_values=mfa` to require a second
   factor. A user with an enrolled factor and a password-only session verifies TOTP or uses a passkey, then returns to
   the original request. The ID token carries `acr=mfa`. With `prompt=none`, a challenge returns
-  `unmet_authentication_requirements`. An installation can require MFA for selected client IDs with `Oidc:RequireMultiFactorFor`.
+  `unmet_authentication_requirements`. Require MFA in the application policy or with `Oidc:RequireMultiFactorFor`.
+
+Changing a stored API audience, MFA requirement or session logout setting revokes existing tokens and queues
+application logout. When the stored audience is empty, the portal uses `Oidc:ApplicationAudiences:<client-id>` or
+the client ID. Deployment-level MFA and session logout settings continue to apply independently.
 - **Public clients** (single-page or mobile apps) are chosen when the application is created: PKCE, no secret, no
   application API.
 

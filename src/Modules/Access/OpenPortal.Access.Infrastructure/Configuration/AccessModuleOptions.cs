@@ -11,4 +11,7 @@ public sealed class AccessModuleOptions
     /// or the environment, never in a committed settings file.
     /// </summary>
     public string? ProvisioningKey { get; set; }
+
+    /// <summary>Per-client announcement keys take precedence over the shared key.</summary>
+    public Dictionary<string, string> ApplicationProvisioningKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

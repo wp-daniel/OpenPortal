@@ -175,6 +175,9 @@ function ApplicationForm({
   const [allowAccessRequests, setAllowAccessRequests] = useState(application?.allowAccessRequests ?? false)
   const [requireConsent, setRequireConsent] = useState(application?.requireConsent ?? false)
   const [allowDeviceFlow, setAllowDeviceFlow] = useState(application?.allowDeviceFlow ?? false)
+  const [apiAudience, setApiAudience] = useState(application?.apiAudience ?? '')
+  const [requireMultiFactor, setRequireMultiFactor] = useState(application?.requireMultiFactor ?? false)
+  const [useSessionLogout, setUseSessionLogout] = useState(application?.useSessionLogout ?? false)
   const [organizations, setOrganizations] = useState<OrganizationMode>(application?.organizations ?? 'none')
   const [clientType, setClientType] = useState<ApplicationClientType>(application?.clientType ?? 'confidential')
   const [backChannelLogoutUri, setBackChannelLogoutUri] = useState(application?.backChannelLogoutUri ?? '')
@@ -219,6 +222,9 @@ function ApplicationForm({
     ...(isAdministrator && approver !== undefined ? { accessRequestApprovers: { groupId: approver?.id ?? null } } : {}),
     requireConsent,
     allowDeviceFlow,
+    apiAudience: apiAudience.trim(),
+    requireMultiFactor,
+    useSessionLogout: backChannelLogoutUri.trim() !== '' && useSessionLogout,
     organizations,
     backChannelLogoutUri: backChannelLogoutUri.trim() === '' ? null : backChannelLogoutUri.trim(),
     webhookUrl: webhookUrl.trim(),
@@ -553,6 +559,30 @@ function ApplicationForm({
               </div>
               <Switch id="app-device-flow" checked={allowDeviceFlow} onCheckedChange={setAllowDeviceFlow} />
             </div>
+
+            <fieldset className="grid gap-4 rounded-lg border p-4">
+              <legend className="px-1 text-sm font-medium">{t('applications.oidc.title')}</legend>
+              <FormField
+                label={t('applications.oidc.audience')}
+                htmlFor="app-api-audience"
+                hint={t('applications.oidc.audienceHint')}
+              >
+                <Input value={apiAudience} maxLength={256} onChange={(event) => setApiAudience(event.target.value)} />
+              </FormField>
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor="app-mfa">{t('applications.oidc.mfa')}</Label>
+                <Switch id="app-mfa" checked={requireMultiFactor} onCheckedChange={setRequireMultiFactor} />
+              </div>
+              <div className="flex items-center justify-between gap-4">
+                <div className="grid gap-1">
+                  <Label htmlFor="app-session-logout">{t('applications.oidc.sessionLogout')}</Label>
+                  <p id="app-session-logout-hint" className="text-muted-foreground text-xs">{t('applications.oidc.sessionLogoutHint')}</p>
+                </div>
+                <Switch id="app-session-logout" aria-describedby="app-session-logout-hint" disabled={!backChannelLogoutUri.trim()}
+                  checked={Boolean(backChannelLogoutUri.trim()) && useSessionLogout} onCheckedChange={setUseSessionLogout} />
+              </div>
+              {isEdit && <p className="text-muted-foreground text-xs">{t('applications.oidc.existingSessions')}</p>}
+            </fieldset>
 
             <fieldset className="grid gap-3">
               <legend className="mb-1 text-sm font-medium">{t('applications.organizations.title')}</legend>

@@ -289,7 +289,10 @@ internal static class AccessMapping
         application.ProtectedWebhookSecret is not null,
         application.RequireConsent,
         application.AllowDeviceFlow,
-        application.AccessRequestApproverGroupId);
+        application.AccessRequestApproverGroupId,
+        application.ApiAudience,
+        application.RequireMultiFactor,
+        application.UseSessionLogout);
 
     public static string ToContract(this OrganizationMode mode) => mode switch
     {

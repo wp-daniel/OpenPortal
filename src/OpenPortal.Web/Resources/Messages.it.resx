@@ -2231,4 +2231,16 @@
   <data name="error.users.cannot_suspend_self" xml:space="preserve"><value>Non puoi sospendere il tuo account.</value></data>
   <data name="audit.action.user.suspended" xml:space="preserve"><value>Account sospeso</value></data>
   <data name="audit.action.user.reactivated" xml:space="preserve"><value>Account riattivato</value></data>
+  <data name="applications.oidc.title" xml:space="preserve"><value>OpenID Connect</value></data>
+  <data name="applications.oidc.audience" xml:space="preserve"><value>Audience dell’API</value></data>
+  <data name="applications.oidc.audienceHint" xml:space="preserve"><value>Lascia vuoto per usare la configurazione del deploy o l’ID client.</value></data>
+  <data name="applications.oidc.mfa" xml:space="preserve"><value>Richiedi l’autenticazione a più fattori</value></data>
+  <data name="applications.oidc.sessionLogout" xml:space="preserve"><value>Chiudi solo la sessione corrente</value></data>
+  <data name="applications.oidc.sessionLogoutHint" xml:space="preserve"><value>Richiede un URI di logout back-channel e il supporto del claim sid nell’applicazione.</value></data>
+  <data name="applications.oidc.existingSessions" xml:space="preserve"><value>Se modifichi queste impostazioni, le sessioni attive dell’applicazione terminano.</value></data>
+  <data name="error.access.application_audience_invalid" xml:space="preserve"><value>Inserisci un’audience di massimo 256 caratteri, senza spazi o il prefisso riservato urn:openportal:.</value></data>
+  <data name="error.access.session_logout_needs_back_channel" xml:space="preserve"><value>Per chiudere una singola sessione serve un URI di logout back-channel.</value></data>
+  <data name="selectOrganization.empty" xml:space="preserve"><value>Nessuna organizzazione disponibile</value></data>
+  <data name="selectOrganization.emptyHint" xml:space="preserve"><value>Chiedi a un amministratore di aggiungerti a un’organizzazione e riprova dall’applicazione.</value></data>
+  <data name="selectOrganization.search" xml:space="preserve"><value>Cerca organizzazioni</value></data>
 </root>

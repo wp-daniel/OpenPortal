@@ -52,7 +52,10 @@ public sealed record ApplicationDto(
     bool HasWebhookSecret = false,
     bool RequireConsent = false,
     bool AllowDeviceFlow = false,
-    Guid? AccessRequestApproverGroupId = null);
+    Guid? AccessRequestApproverGroupId = null,
+    string? ApiAudience = null,
+    bool RequireMultiFactor = false,
+    bool UseSessionLogout = false);
 
 /// <summary>A new webhook signing secret (<c>whsec_…</c>), shown once.</summary>
 public sealed record WebhookSecretDto(string Secret);
@@ -65,6 +68,12 @@ public static class ApplicationClientTypes
 {
     public const string Confidential = "confidential";
     public const string Public = "public";
+}
+
+public static class OidcApplicationProperties
+{
+    public const string BackChannelLogoutUri = "backchannel_logout_uri";
+    public const string SessionLogout = "backchannel_logout_session_required";
 }
 
 /// <summary>Values of <see cref="ApplicationDto.Organizations"/>.</summary>
@@ -130,7 +139,10 @@ public sealed record CreateApplicationRequest(
     IReadOnlyList<string>? WebhookEvents = null,
     bool? RequireConsent = null,
     bool? AllowDeviceFlow = null,
-    AccessRequestApproverSettings? AccessRequestApprovers = null);
+    AccessRequestApproverSettings? AccessRequestApprovers = null,
+    string? ApiAudience = null,
+    bool? RequireMultiFactor = null,
+    bool? UseSessionLogout = null);
 
 /// <summary>Field set for editing an application. The client id cannot change.</summary>
 /// <param name="Roles">
@@ -158,7 +170,10 @@ public sealed record UpdateApplicationRequest(
     IReadOnlyList<string>? WebhookEvents = null,
     bool? RequireConsent = null,
     bool? AllowDeviceFlow = null,
-    AccessRequestApproverSettings? AccessRequestApprovers = null);
+    AccessRequestApproverSettings? AccessRequestApprovers = null,
+    string? ApiAudience = null,
+    bool? RequireMultiFactor = null,
+    bool? UseSessionLogout = null);
 
 /// <summary>Limits delegated approval to a group. A null group uses the portal-wide reviewers.</summary>
 public sealed record AccessRequestApproverSettings(Guid? GroupId);
@@ -349,7 +364,10 @@ public sealed record AccessDecision(
     string? ApplicationName,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> Groups,
-    bool RequireConsent = false)
+    bool RequireConsent = false,
+    string? ApiAudience = null,
+    bool RequireMultiFactor = false,
+    bool UseSessionLogout = false)
 {
     public static AccessDecision Denied(string? applicationName) => new(false, applicationName, [], []);
 }

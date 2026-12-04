@@ -197,6 +197,42 @@ public sealed class PortalApplication
     /// </summary>
     public bool AllowDeviceFlow { get; private set; }
 
+    public const int ApiAudienceMaxLength = 256;
+
+    public string? ApiAudience { get; private set; }
+
+    public bool RequireMultiFactor { get; private set; }
+
+    public bool UseSessionLogout { get; private set; }
+
+    /// <summary>Updates the application policy. Omitted values keep their current settings.</summary>
+    public Result ConfigureOidc(string? apiAudience, bool? requireMultiFactor, bool? useSessionLogout, DateTimeOffset now)
+    {
+        var audience = apiAudience is null ? ApiAudience : TextRules.Normalise(apiAudience);
+        if (audience is not null && (audience.Length > ApiAudienceMaxLength || audience.Any(character => char.IsWhiteSpace(character) || char.IsControl(character))
+            || audience.StartsWith("urn:openportal:", StringComparison.OrdinalIgnoreCase)))
+        {
+            return Result.Failure(AccessErrors.ApplicationAudienceInvalid);
+        }
+
+        if (useSessionLogout is true && BackChannelLogoutUri is null)
+        {
+            return Result.Failure(AccessErrors.SessionLogoutNeedsBackChannel);
+        }
+
+        var mfa = requireMultiFactor ?? RequireMultiFactor;
+        var sessionLogout = BackChannelLogoutUri is not null && (useSessionLogout ?? UseSessionLogout);
+        if (audience != ApiAudience || mfa != RequireMultiFactor || sessionLogout != UseSessionLogout)
+        {
+            ApiAudience = audience;
+            RequireMultiFactor = mfa;
+            UseSessionLogout = sessionLogout;
+            UpdatedAtUtc = now;
+        }
+
+        return Result.Success();
+    }
+
     /// <summary>Asks users to agree before the application's first sign-in, or stops asking.</summary>
     public void SetConsent(bool required, DateTimeOffset now)
     {

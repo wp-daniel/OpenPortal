@@ -3,6 +3,7 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 using OpenPortal.Web.Oidc;
 
 namespace OpenPortal.Tests.Integration;
@@ -147,6 +148,57 @@ public sealed class StoredCertificatesTests(OpenPortalFactory factory) : IClassF
 
         keys.Count(key => key.GetProperty("use").GetString() == "sig").ShouldBe(2);
     }
+
+    [Fact]
+    public async Task A_refresh_token_survives_the_switch_to_the_previously_published_keys()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var signing = StoredCertificates.LoadKeyRing(_folder, "signing", X509KeyUsageFlags.DigitalSignature, null, now.AddDays(-350)).Single();
+        using var encryption = StoredCertificates.LoadKeyRing(_folder, "encryption", X509KeyUsageFlags.KeyEncipherment, null, now.AddDays(-350)).Single();
+
+        var time = new AdjustableTimeProvider { Now = now };
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("key-switch"), Scenario.Password);
+        string clientId;
+        string secret;
+        string refreshToken;
+        string originalKid;
+        string[] published;
+        await using (var original = HostWithStoredKeys(time))
+        {
+            var (admin, _) = await Scenario.AdminAsync(factory, original);
+            using var administrator = admin;
+            var app = await Scenario.CreateApplicationAsync(admin);
+            (clientId, secret) = (app.ClientId, app.Secret);
+            using var grant = await admin.PutAsync($"/api/admin/access/applications/{app.Id}/users/{user.Id}", new { });
+            grant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            var tokens = await Scenario.SignInToApplicationAsync(original, user, clientId, secret, "openid offline_access");
+            refreshToken = tokens.GetProperty("refresh_token").GetString()!;
+            originalKid = new JsonWebToken(tokens.GetProperty("access_token").GetString()!).Kid;
+            originalKid.ShouldBe(signing.Thumbprint);
+
+            using var http = original.CreateClient();
+            using var response = await http.GetAsync("/.well-known/jwks");
+            published = (await Scenario.JsonAsync(response, HttpStatusCode.OK)).GetProperty("keys").EnumerateArray()
+                .Select(key => key.GetProperty("kid").GetString()!).ToArray();
+            published.Length.ShouldBe(2);
+        }
+
+        time.Now = now.AddDays(8);
+        await using var successor = HostWithStoredKeys(time);
+        using var refreshed = await Scenario.RefreshAsync(successor, clientId, secret, refreshToken);
+        var reissued = await Scenario.JsonAsync(refreshed, HttpStatusCode.OK);
+        var successorKid = new JsonWebToken(reissued.GetProperty("access_token").GetString()!).Kid;
+        successorKid.ShouldNotBe(originalKid);
+        published.ShouldContain(successorKid);
+    }
+
+    private Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> HostWithStoredKeys(TimeProvider clock) =>
+        factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Oidc:UseEphemeralKeys", "false");
+            builder.UseSetting("Oidc:CertificatesPath", _folder);
+            builder.ConfigureTestServices(services => services.AddSingleton(clock));
+        });
 
     public void Dispose()
     {

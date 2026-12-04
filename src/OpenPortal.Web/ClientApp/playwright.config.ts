@@ -38,6 +38,7 @@ export default defineConfig({
       Identity__Cookie__RequireSecure: 'false',
       IdentityModule__Cookie__RequireSecure: 'false',
       Oidc__UseEphemeralKeys: 'true',
+      Outbox__DispatchInline: 'true',
       BootstrapAdmin__Enabled: 'true',
       BootstrapAdmin__Email: 'browser-admin@example.test',
       BootstrapAdmin__Password: 'Portal-Browser-9',

@@ -47,7 +47,6 @@ internal sealed class OidcClientRegistry
     }
 
     /// <summary>The OpenIddict application property carrying the back-channel logout URI, read by the host.</summary>
-    public const string BackChannelLogoutProperty = "backchannel_logout_uri";
 
     /// <summary>
     /// Creates the client, or replaces its secret, and returns the new secret in clear; null for a public client,
@@ -248,10 +247,15 @@ internal sealed class OidcClientRegistry
         descriptor.Requirements.Add(Requirements.Features.ProofKeyForCodeExchange);
 
         // Read by the portal when a user signs out, to tell the application (OpenID Connect Back-Channel Logout).
-        descriptor.Properties.Remove(BackChannelLogoutProperty);
+        descriptor.Properties.Remove(OidcApplicationProperties.BackChannelLogoutUri);
+        descriptor.Properties.Remove(OidcApplicationProperties.SessionLogout);
         if (application.BackChannelLogoutUri is { } logoutUri)
         {
-            descriptor.Properties[BackChannelLogoutProperty] = System.Text.Json.JsonSerializer.SerializeToElement(logoutUri);
+            descriptor.Properties[OidcApplicationProperties.BackChannelLogoutUri] = System.Text.Json.JsonSerializer.SerializeToElement(logoutUri);
+            if (application.UseSessionLogout)
+            {
+                descriptor.Properties[OidcApplicationProperties.SessionLogout] = System.Text.Json.JsonSerializer.SerializeToElement(true);
+            }
         }
     }
 

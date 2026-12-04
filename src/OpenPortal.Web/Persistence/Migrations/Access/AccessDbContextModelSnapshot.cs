@@ -275,6 +275,10 @@ namespace OpenPortal.Web.Persistence.Migrations.Access
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ApiAudience")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ApiScopes")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -342,6 +346,9 @@ namespace OpenPortal.Web.Persistence.Migrations.Access
                     b.Property<bool>("RequireConsent")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("RequireMultiFactor")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -353,6 +360,9 @@ namespace OpenPortal.Web.Persistence.Migrations.Access
                         .HasColumnType("TEXT");
 
                     b.Property<long?>("UpdatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("UseSessionLogout")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Version")

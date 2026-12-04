@@ -281,6 +281,9 @@ export interface ApplicationSummary {
   readonly requireConsent: boolean
   /** The application may sign people in with the device flow (a tool shows a code, the person approves it). */
   readonly allowDeviceFlow: boolean
+  readonly apiAudience: string | null
+  readonly requireMultiFactor: boolean
+  readonly useSessionLogout: boolean
 }
 
 export type ApplicationClientType = 'confidential' | 'public'
@@ -335,6 +338,9 @@ export interface UpdateApplicationRequest {
   readonly webhookEvents: readonly string[]
   readonly requireConsent: boolean
   readonly allowDeviceFlow: boolean
+  readonly apiAudience?: string
+  readonly requireMultiFactor?: boolean
+  readonly useSessionLogout?: boolean
 }
 
 export interface CreateApplicationRequest extends UpdateApplicationRequest {

@@ -1,5 +1,4 @@
 using System.Security.Cryptography.X509Certificates;
-using Microsoft.AspNetCore;
 using Microsoft.Extensions.Options;
 using OpenIddict.Server;
 using OpenPortal.Access.Application.Contracts;
@@ -160,8 +159,7 @@ public static class OidcServerSetup
                     handler.UseInlineHandler(context =>
                     {
                         context.Metadata["backchannel_logout_supported"] = true;
-                        var settings = context.Transaction.GetHttpRequest()?.HttpContext.RequestServices.GetRequiredService<OidcServerOptions>();
-                        context.Metadata["backchannel_logout_session_supported"] = settings?.SessionLogoutClients.Length > 0;
+                        context.Metadata["backchannel_logout_session_supported"] = true;
                         context.Metadata["acr_values_supported"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { ConnectController.MultiFactorAcr });
 
                         return default;

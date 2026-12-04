@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Fingerprint, Loader2, Smartphone } from 'lucide-react'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { z } from 'zod'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { authApi, TWO_FACTOR_REQUIRED, TWO_FACTOR_SESSION_EXPIRED } from '@/api/auth'
@@ -95,10 +95,18 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
   const requireMultiFactor = reauth && new URLSearchParams(location.search).get('mfa') === '1'
   const [fields, setFields] = useState<Fields>({ email: reauth ? (user?.email ?? '') : '', password: '', rememberMe: false })
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof Fields, string>>>({})
+  const [rejected, setRejected] = useState(false)
+  const emailInput = useRef<HTMLInputElement>(null)
+  const passwordInput = useRef<HTMLInputElement>(null)
   const queryClient = useQueryClient()
   const { t } = useI18n()
   const schema = useMemo(() => makeSchema(t), [t])
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (fieldErrors.email) emailInput.current?.focus()
+    else if (fieldErrors.password) passwordInput.current?.focus()
+  }, [fieldErrors])
 
   // Where an external sign-in lands: back to the application that started it, or to the page that sent here.
   const returnUrl = serverReturnUrl(location.search) ?? (location.state as { from?: string } | null)?.from ?? null
@@ -164,7 +172,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
       // The server deliberately does not say which of the two fields was wrong, so this text must not imply
       // that either one was. Echoing "unknown email" would confirm which addresses exist.
       if (error instanceof ApiError && error.isUnauthenticated) {
-        notify.error(t('signIn.failed'), t('signIn.rejected'))
+        setRejected(true)
       } else {
         notify.fromError(error, t('signIn.failed'))
       }
@@ -173,6 +181,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
 
   function submit(event: FormEvent) {
     event.preventDefault()
+    setRejected(false)
 
     const parsed = schema.safeParse(fields)
 
@@ -208,6 +217,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
       <form onSubmit={submit} noValidate className="grid gap-5">
         <FormField label={t('common.email')} htmlFor="email" error={fieldErrors.email ?? serverErrors.email?.[0]}>
           <Input
+            ref={emailInput}
             name="email"
             type="email"
             autoComplete="username"
@@ -230,6 +240,7 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
           }
         >
           <Input
+            ref={passwordInput}
             name="password"
             type="password"
             autoComplete="current-password"
@@ -249,6 +260,8 @@ function PasswordStep({ onTwoFactorRequired }: { onTwoFactorRequired: (rememberM
             {t('signIn.remember')}
           </Label>
         </div>
+
+        {rejected && <p role="alert" className="text-destructive text-sm">{t('signIn.rejected')}</p>}
 
         <Button type="submit" disabled={signIn.isPending} className="w-full">
           {signIn.isPending && <Loader2 className="animate-spin" />}

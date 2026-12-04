@@ -125,6 +125,49 @@ public sealed class OidcCompletenessTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task Updating_the_app_policy_revokes_old_tokens_and_applies_to_the_next_sign_in()
+    {
+        var (admin, _) = await Scenario.AdminAsync(_factory, _host);
+        using var administrator = admin;
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("app-policy"), Scenario.Password);
+        var (id, clientId, secret) = await Scenario.CreateApplicationAsync(admin, new { backChannelLogoutUri = LogoutUri });
+        using var grant = await admin.PutAsync($"/api/admin/access/applications/{id}/users/{user.Id}", new { });
+        grant.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var original = await Scenario.SignInToApplicationAsync(_host, user, clientId, secret, "openid offline_access");
+        const string audience = "urn:sample:oidc-policy";
+        var update = new System.Collections.Generic.Dictionary<string, object?>
+        {
+            ["displayName"] = "Policy test",
+            ["baseUrl"] = "https://crm.example.com",
+            ["redirectUris"] = new[] { Scenario.RedirectUri },
+            ["backChannelLogoutUri"] = LogoutUri,
+            ["apiAudience"] = audience,
+            ["requireMultiFactor"] = true,
+            ["useSessionLogout"] = true,
+        };
+        using var updated = await admin.PutAsync($"/api/admin/applications/{id}", update);
+        var policy = await Scenario.JsonAsync(updated, HttpStatusCode.OK);
+        policy.GetProperty("apiAudience").GetString().ShouldBe(audience);
+        policy.GetProperty("requireMultiFactor").GetBoolean().ShouldBeTrue();
+        policy.GetProperty("useSessionLogout").GetBoolean().ShouldBeTrue();
+        using var refresh = await Scenario.RefreshAsync(_host, clientId, secret, original.GetProperty("refresh_token").GetString()!);
+        refresh.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        _backChannel.Requests.Count.ShouldBe(1);
+
+        var (stepUp, _) = await Scenario.AuthorizeAsync(_host, user, clientId, "openid");
+        stepUp.OriginalString.ShouldContain("/access-denied?reason=mfa");
+
+        update["requireMultiFactor"] = false;
+        using var relaxed = await admin.PutAsync($"/api/admin/applications/{id}", update);
+        relaxed.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var reissued = await Scenario.SignInToApplicationAsync(_host, user, clientId, secret, "openid");
+        var access = Scenario.ReadJwtPayload(reissued.GetProperty("access_token").GetString()!);
+        access.GetProperty("aud").EnumerateArray().Select(value => value.GetString()).ShouldContain(audience);
+        Scenario.ReadJwtPayload(reissued.GetProperty("id_token").GetString()!).GetProperty("sid").GetString().ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
     public async Task Another_site_cannot_sign_the_user_out_without_a_hint_or_confirmation()
     {
         var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("csrf"), Scenario.Password);

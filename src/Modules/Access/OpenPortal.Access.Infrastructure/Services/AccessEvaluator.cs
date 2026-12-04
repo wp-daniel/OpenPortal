@@ -43,7 +43,10 @@ internal sealed class AccessEvaluator : IAccessEvaluator
             application.DisplayName,
             await _access.RolesAsync(application, userId, cancellationToken).ConfigureAwait(false),
             await _access.GroupClaimsAsync(application, userId, cancellationToken).ConfigureAwait(false),
-            application.RequireConsent);
+            application.RequireConsent,
+            application.ApiAudience,
+            application.RequireMultiFactor,
+            application.UseSessionLogout);
     }
 
     public async Task<OrganizationDecision> EvaluateOrganizationAsync(

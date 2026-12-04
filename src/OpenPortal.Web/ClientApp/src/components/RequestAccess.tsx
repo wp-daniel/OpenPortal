@@ -6,7 +6,7 @@ import type { RequestableApplication } from '@/api/types'
 import { FormField } from '@/components/FormField'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { notify } from '@/hooks/useToast'
 import { formatRelative } from '@/i18n/store'
@@ -72,18 +72,17 @@ export function RequestAccessControl({
       )}
 
       {action && (
-        <>
-          <Button size="sm" variant="outline" className="justify-self-start" onClick={() => setAsking(true)}>
-            {renewal ? <RefreshCw /> : <KeyRound />}
-            {renewal ? t('requests.renew') : latest?.status === 'rejected' ? t('requests.askAgain') : t('requests.ask')}
-          </Button>
-
-          <Dialog open={asking} onOpenChange={setAsking}>
-            <DialogContent>
-              {asking && <RequestForm application={application} renewal={renewal} onDone={() => setAsking(false)} />}
-            </DialogContent>
-          </Dialog>
-        </>
+        <Dialog open={asking} onOpenChange={setAsking}>
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline" className="justify-self-start">
+              {renewal ? <RefreshCw /> : <KeyRound />}
+              {renewal ? t('requests.renew') : latest?.status === 'rejected' ? t('requests.askAgain') : t('requests.ask')}
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            {asking && <RequestForm application={application} renewal={renewal} onDone={() => setAsking(false)} />}
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )
@@ -131,7 +130,7 @@ function RequestForm({ application, renewal, onDone }: { application: RequestApp
         <DialogDescription>{t('requests.dialogDescription')}</DialogDescription>
       </DialogHeader>
 
-      <form id={formId} onSubmit={send} noValidate className="grid items-start gap-5">
+      <form id={formId} onSubmit={send} noValidate aria-busy={submit.isPending} className="grid items-start gap-5">
         <FormField label={t('requests.reason')} htmlFor={formId + '-reason'} hint={t('requests.reasonHint')} error={error}>
           <Textarea
             rows={4}

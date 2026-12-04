@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -32,7 +33,13 @@ public static class OpenPortalClientExtensions
         var section = configuration.GetSection(OpenPortalClientOptions.SectionName);
         var options = section.Get<OpenPortalClientOptions>() ?? new OpenPortalClientOptions();
 
-        services.AddOptions<OpenPortalClientOptions>().Bind(section);
+        var clientOptions = services.AddOptions<OpenPortalClientOptions>().Bind(section);
+        if (options.RequireSharedLogoutCache)
+        {
+            clientOptions.Validate<IServiceProvider>((_, provider) =>
+                    provider.GetService<IDistributedCache>() is { } cache && cache is not MemoryDistributedCache,
+                "Register a shared IDistributedCache for OpenPortal back-channel logout.").ValidateOnStart();
+        }
 
         services.AddAuthentication(authentication =>
             {
@@ -121,7 +128,10 @@ public static class OpenPortalClientExtensions
             });
 
         // Where back-channel logouts are remembered: in memory unless the application registered a shared cache.
-        services.AddDistributedMemoryCache();
+        if (!options.RequireSharedLogoutCache)
+        {
+            services.AddDistributedMemoryCache();
+        }
         services.AddSingleton<OpenPortalLogoutRegistry>();
 
         services.AddHttpClient(OpenPortalAnnouncementService.HttpClientName);

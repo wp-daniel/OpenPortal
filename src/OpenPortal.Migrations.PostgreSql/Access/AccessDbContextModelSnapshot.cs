@@ -280,6 +280,10 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("ApiAudience")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<string>("ApiScopes")
                         .IsRequired()
                         .HasColumnType("text");
@@ -347,6 +351,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                     b.Property<bool>("RequireConsent")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("RequireMultiFactor")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -359,6 +366,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
 
                     b.Property<DateTimeOffset?>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("UseSessionLogout")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Version")
                         .HasMaxLength(64)

@@ -82,6 +82,17 @@ Start the restored copy in isolation and verify a fresh login, an existing sessi
 signing key IDs in JWKS. Check backup access and retention as you would for the live data.
 `RestoreTests` exercises this procedure for SQLite and file-backed key rings.
 
+For a staging rehearsal with two portal instances, restore PostgreSQL to a separate database, connect both instances
+to the staging Redis deployment and restore the shared Data Protection and OIDC keys. If Redis stores Data Protection
+or application logout state, include those keys in the backup. Route requests to each instance in turn and check
+discovery, JWKS and an existing session. Withdraw an application grant, then verify that another application replica
+rejects the session after delivery and again after that replica restarts. Observe `/health/ready` and outbox metrics
+while restarting one portal instance at a time.
+
+Configure `Access:ApplicationProvisioningKeys:<client-id>` to give an application its own announcement key. Supply it
+as the application's `OpenPortal:ProvisioningKey`. A configured scoped key replaces the shared `Access:ProvisioningKey`
+for that client. Deployments can omit the shared key and grant announcement access only to listed clients.
+
 ## Behind a reverse proxy
 
 Set `Oidc:Issuer` to the canonical public issuer URI when the portal is served behind a proxy or using several

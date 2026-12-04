@@ -177,6 +177,12 @@ public static class AccessErrors
     public static Error BackChannelLogoutUriInvalid { get; } =
         Error.Validation(Prefix + "back_channel_logout_uri_invalid", "The back-channel logout URI must be an absolute https address (http only for localhost).");
 
+    public static Error ApplicationAudienceInvalid { get; } =
+        Error.Validation(Prefix + "application_audience_invalid", "Enter an API audience up to 256 characters long, without whitespace or the reserved urn:openportal: prefix.");
+
+    public static Error SessionLogoutNeedsBackChannel { get; } =
+        Error.Validation(Prefix + "session_logout_needs_back_channel", "Session-specific logout requires a back-channel logout URI.");
+
     public static Error ApiScopeRequiresAccessManage { get; } =
         Error.Validation(
             Prefix + "api_scope_requires_access_manage",

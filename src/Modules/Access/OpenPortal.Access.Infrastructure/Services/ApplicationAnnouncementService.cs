@@ -54,18 +54,21 @@ internal sealed class ApplicationAnnouncementService : IApplicationAnnouncementS
     {
         ArgumentNullException.ThrowIfNull(manifest);
 
-        var expected = _options.Value.ProvisioningKey;
-        if (string.IsNullOrWhiteSpace(expected))
+        var options = _options.Value;
+        if (string.IsNullOrWhiteSpace(options.ProvisioningKey) && options.ApplicationProvisioningKeys.Count == 0)
         {
             return Result<AnnouncementResultDto>.Failure(AccessErrors.AnnouncementsDisabled);
         }
 
-        if (!KeysMatch(expected, provisioningKey))
+        var clientId = PortalApplication.ValidateClientId(manifest.ClientId);
+        var expected = clientId.IsSuccess && options.ApplicationProvisioningKeys.TryGetValue(clientId.Value, out var scoped)
+            ? scoped
+            : options.ProvisioningKey;
+        if (string.IsNullOrWhiteSpace(expected) || !KeysMatch(expected, provisioningKey))
         {
             return Result<AnnouncementResultDto>.Failure(AccessErrors.ProvisioningKeyInvalid);
         }
 
-        var clientId = PortalApplication.ValidateClientId(manifest.ClientId);
         if (clientId.IsFailure)
         {
             return Result<AnnouncementResultDto>.Failure(clientId.Error);

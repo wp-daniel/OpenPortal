@@ -83,6 +83,9 @@ internal sealed class PortalApplicationConfiguration : IEntityTypeConfiguration<
         builder.Property(application => application.BackChannelLogoutUri)
             .HasMaxLength(PortalApplication.UrlMaxLength);
 
+        builder.Property(application => application.ApiAudience)
+            .HasMaxLength(PortalApplication.ApiAudienceMaxLength);
+
         builder.Property(application => application.AnnouncedBackChannelLogoutUri)
             .HasMaxLength(PortalApplication.UrlMaxLength);
 

@@ -144,6 +144,12 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
 
         ConfigureSignIn(application, request.RequireConsent, request.AllowDeviceFlow, now);
 
+        var oidc = application.ConfigureOidc(request.ApiAudience, request.RequireMultiFactor, request.UseSessionLogout, now);
+        if (oidc.IsFailure)
+        {
+            return Result<ApplicationSecretDto>.Failure(oidc.Error);
+        }
+
         var approvers = await ConfigureApproversAsync(application, request.AccessRequestApprovers, now, cancellationToken).ConfigureAwait(false);
         if (approvers.IsFailure)
         {
@@ -200,6 +206,9 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
 
         var now = _clock.UtcNow;
         var previousApproverGroup = application.AccessRequestApproverGroupId;
+        var previousAudience = application.ApiAudience;
+        var previousMfa = application.RequireMultiFactor;
+        var previousSessionLogout = application.UseSessionLogout;
         var rolesBefore = application.Roles.Select(role => (role.Key, role.DisplayName, role.Description)).ToList();
 
         var updated = application.Update(
@@ -234,6 +243,12 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
 
         ConfigureSignIn(application, request.RequireConsent, request.AllowDeviceFlow, now);
 
+        var oidc = application.ConfigureOidc(request.ApiAudience, request.RequireMultiFactor, request.UseSessionLogout, now);
+        if (oidc.IsFailure)
+        {
+            return Result<ApplicationDto>.Failure(oidc.Error);
+        }
+
         var approvers = await ConfigureApproversAsync(application, request.AccessRequestApprovers, now, cancellationToken).ConfigureAwait(false);
         if (approvers.IsFailure)
         {
@@ -253,6 +268,10 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
             }
         }
 
+        var audienceChanged = previousAudience != application.ApiAudience;
+        var mfaChanged = previousMfa != application.RequireMultiFactor;
+        var sessionLogoutChanged = previousSessionLogout != application.UseSessionLogout;
+
         await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
             // A role that is gone takes its assignments with it, so it cannot come back to life on the grants
@@ -262,11 +281,18 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
                 await RemoveRoleAssignmentsAsync(application.Id, configured.Value, cancellationToken).ConfigureAwait(false);
             }
 
+            if (audienceChanged || mfaChanged || sessionLogoutChanged)
+            {
+                await _clients.RevokeAsync(application.ClientId, userIds: null, cancellationToken).ConfigureAwait(false);
+            }
+
             await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             await _clients.SyncAsync(application, cancellationToken).ConfigureAwait(false);
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
+
+        await _logoutOutbox.ForwardStagedAsync(cancellationToken).ConfigureAwait(false);
 
         // Scopes are what the application's own backend may do, so a change is named in the entry.
         var apiScopesChanged = !apiScopesBefore.SequenceEqual(application.ApiScopes, StringComparer.Ordinal);
@@ -277,6 +303,9 @@ internal sealed class ApplicationRegistryService : IApplicationRegistryService
                     application.ToAuditSubject(),
                     AccessAudit.Details(
                         ("apiScopes", apiScopesChanged ? AccessAudit.JoinRoles(application.ApiScopes.DefaultIfEmpty("-").ToList()) : null),
+                        ("oidcApiAudience", audienceChanged ? application.ApiAudience ?? "-" : null),
+                        ("oidcRequireMultiFactor", mfaChanged ? application.RequireMultiFactor.ToString() : null),
+                        ("oidcUseSessionLogout", sessionLogoutChanged ? application.UseSessionLogout.ToString() : null),
                         ("approverGroupId", previousApproverGroup != application.AccessRequestApproverGroupId
                             ? application.AccessRequestApproverGroupId?.ToString() ?? "-"
                             : null))),

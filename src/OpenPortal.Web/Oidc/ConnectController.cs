@@ -258,8 +258,9 @@ public sealed class ConnectController : ControllerBase
         }
 
         // The application asked for a two-factor sign-in (acr_values=mfa) and this session had only one.
+        var decision = await _access.EvaluateAsync(user.Id, request.ClientId!, cancellationToken).ConfigureAwait(false);
         var methods = SessionAuthentication.Methods(session.Principal);
-        if ((RequiresMultiFactor(request.ClientId!) || request.GetAcrValues().Contains(MultiFactorAcr, StringComparer.Ordinal))
+        if (decision.Allowed && (RequiresMultiFactor(request.ClientId!, decision) || request.GetAcrValues().Contains(MultiFactorAcr, StringComparer.Ordinal))
             && !methods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
             await _audit.RecordAsync(
@@ -278,7 +279,6 @@ public sealed class ConnectController : ControllerBase
             return await RequireMultiFactorAsync(user.Id, request.ClientId!, ThisRequest(), cancellationToken).ConfigureAwait(false);
         }
 
-        var decision = await _access.EvaluateAsync(user.Id, request.ClientId!, cancellationToken).ConfigureAwait(false);
         if (!decision.Allowed)
         {
             await _audit.RecordAsync(
@@ -380,7 +380,7 @@ public sealed class ConnectController : ControllerBase
         var scopes = request.GetScopes().Where(scope => !ApplicationApiScopes.IsKnown(scope));
         var profile = await _users.FindClaimsProfileAsync(user.Id, cancellationToken).ConfigureAwait(false);
         var identity = BuildIdentity(user, profile, scopes, decision, organization.Organization, methods, authenticatedAt);
-        SetUserResources(identity, request.ClientId!);
+        SetUserResources(identity, request.ClientId!, decision.ApiAudience);
 
         // A permanent authorization ties the refresh tokens to (user, client), which is what revocation
         // targets when access is withdrawn.
@@ -433,7 +433,8 @@ public sealed class ConnectController : ControllerBase
         var authorization = existing
             ?? await CreateAuthorizationAsync(user.Id, clientKey!, identity, cancellationToken).ConfigureAwait(false);
 
-        if (_logout.UsesSessionLogout(request.ClientId!) && HttpContext.Items[SessionItems.CurrentSessionId] is string sessionKey)
+        if ((decision.UseSessionLogout || _oidc.SessionLogoutClients.Contains(request.ClientId!, StringComparer.Ordinal))
+            && HttpContext.Items[SessionItems.CurrentSessionId] is string sessionKey)
         {
             var sid = BackChannelLogoutNotifier.SessionId(sessionKey);
             identity.SetClaim(StoredSessionClaim, sid);
@@ -526,7 +527,7 @@ public sealed class ConnectController : ControllerBase
         }
 
         // An organization that started requiring two factors ends the sessions opened with one.
-        if ((organization.RequireMultiFactor || RequiresMultiFactor(request.ClientId!))
+        if ((organization.RequireMultiFactor || RequiresMultiFactor(request.ClientId!, decision))
             && !stored.Principal!.GetClaims(AuthenticationMethods.ClaimType).Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
             await RecordRefusalAsync(userId, user.Email, request.ClientId!, decision.ApplicationName, "organization_mfa_required", cancellationToken).ConfigureAwait(false);
@@ -555,7 +556,7 @@ public sealed class ConnectController : ControllerBase
         identity.SetClaim(StoredSessionClaim, stored.Principal.GetClaim(StoredSessionClaim))
             .SetClaim(BackChannelLogoutNotifier.SessionClaim, stored.Principal.GetClaim(StoredSessionClaim));
         identity.SetDestinations(claim => DestinationsFor(claim, identity));
-        SetUserResources(identity, request.ClientId!);
+        SetUserResources(identity, request.ClientId!, decision.ApiAudience);
 
         PortalTelemetry.TokensIssued.Add(1, new KeyValuePair<string, object?>("grant", request.GrantType));
 
@@ -665,7 +666,7 @@ public sealed class ConnectController : ControllerBase
         }
 
         var methods = SessionAuthentication.Methods(session.Principal);
-        if ((organization.RequireMultiFactor || RequiresMultiFactor(clientId))
+        if ((organization.RequireMultiFactor || RequiresMultiFactor(clientId, decision))
             && !methods.Contains(AuthenticationMethods.MultiFactor, StringComparer.Ordinal))
         {
             return await RequireMultiFactorAsync(user.Id, clientId, here, cancellationToken).ConfigureAwait(false);
@@ -674,7 +675,7 @@ public sealed class ConnectController : ControllerBase
         decision = WithOrganizationRoles(decision, organization);
         var profile = await _users.FindClaimsProfileAsync(user.Id, cancellationToken).ConfigureAwait(false);
         var identity = BuildIdentity(user, profile, scopes, decision, organization.Organization, methods, SessionAuthentication.AuthenticatedAt(session.Principal));
-        SetUserResources(identity, clientId);
+        SetUserResources(identity, clientId, decision.ApiAudience);
 
         var client = await _applications.FindByClientIdAsync(clientId, cancellationToken).ConfigureAwait(false)
             ?? throw new InvalidOperationException("The client of a pending device request cannot be found.");
@@ -943,10 +944,11 @@ public sealed class ConnectController : ControllerBase
         return _authorizations.CreateAsync(descriptor, cancellationToken);
     }
 
-    private void SetUserResources(ClaimsIdentity identity, string clientId) =>
-        identity.SetResources(UserInfoAudience, _oidc.ApplicationAudiences.GetValueOrDefault(clientId, clientId));
+    private void SetUserResources(ClaimsIdentity identity, string clientId, string? audience) =>
+        identity.SetResources(UserInfoAudience, audience ?? _oidc.ApplicationAudiences.GetValueOrDefault(clientId, clientId));
 
-    private bool RequiresMultiFactor(string clientId) => _oidc.RequireMultiFactorFor.Contains(clientId, StringComparer.Ordinal);
+    private bool RequiresMultiFactor(string clientId, AccessDecision decision) =>
+        decision.RequireMultiFactor || _oidc.RequireMultiFactorFor.Contains(clientId, StringComparer.Ordinal);
 
     private async Task<IActionResult> RequireMultiFactorAsync(Guid userId, string clientId, string returnUrl, CancellationToken cancellationToken) =>
         await _twoFactor.HasSecondFactorAsync(userId, cancellationToken).ConfigureAwait(false)

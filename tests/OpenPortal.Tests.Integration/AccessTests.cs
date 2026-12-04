@@ -147,6 +147,23 @@ public sealed class AccessTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task An_application_provisioning_key_is_only_valid_for_its_client()
+    {
+        const string scopedKey = "test-scoped-announcement-key";
+        const string clientId = "scoped-browser-app";
+        await using var host = _factory.WithWebHostBuilder(builder =>
+            builder.UseSetting($"Access:ApplicationProvisioningKeys:{clientId}", scopedKey));
+        using var http = host.CreateClient();
+
+        using var shared = await AnnounceAsync(http, clientId, OpenPortalFactory.ProvisioningKey);
+        shared.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var mismatched = await AnnounceAsync(http, "another-browser-app", scopedKey);
+        mismatched.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        using var matching = await AnnounceAsync(http, clientId, scopedKey);
+        matching.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
     public async Task An_announced_application_waits_for_approval_and_cannot_sign_anyone_in_until_then()
     {
         var clientId = NewClientId();

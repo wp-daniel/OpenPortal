@@ -21,6 +21,12 @@ public sealed class OpenPortalClientOptions
     /// <summary>Temporary compatibility with access tokens issued before the provider assigned API audiences.</summary>
     public bool AllowLegacyAccessTokensWithoutAudience { get; set; }
 
+    /// <summary>Verify JWT revocation at the authority on each API request. Requires a confidential client.</summary>
+    public bool ValidateApiTokensOnline { get; set; }
+
+    /// <summary>Require the application to register a shared cache for back-channel logout.</summary>
+    public bool RequireSharedLogoutCache { get; set; }
+
     /// <summary>
     /// Issued by the portal when an administrator approves or registers the application. Until it is set the
     /// application announces itself but cannot sign anyone in.
