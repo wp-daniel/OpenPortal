@@ -69,6 +69,9 @@ portal session, never opens these endpoints.
   everywhere or their access ends, the portal posts a signed `logout_token` (OpenID Connect Back-Channel Logout 1.0, `typ`
   `logout+jwt`) to it; delivery is queued and retried. The package then rejects that user's cookie on the next
   request and, with `RevokeTokensOnSignOut`, revokes its refresh token when the user signs out locally.
+  The application stores logout timestamps in `IDistributedCache`. Use durable shared storage for it and share
+  Data Protection keys across application replicas so a logout received on one replica also ends sessions on the
+  others and survives an application restart.
   Add a client ID to `Oidc:SessionLogoutClients` once its back-channel endpoint handles `sid`. For these clients a
   browser sign-in gets its own `sid`, and ending that portal session revokes its tokens and sends logout scoped to
   that session. An application grant withdrawal still ends all of the user's sessions for that application.
@@ -103,8 +106,9 @@ portal session, never opens these endpoints.
   user confirms. The same access, organization and legal checks apply as for a browser sign-in.
 - **Rotating the secret.** Regenerating the client secret can keep the previous one valid for a while (up to 30
   days): deploy the new secret, then let the old one lapse.
-- **Signing keys** roll over by themselves; validate tokens against the JWKS (`jwks_uri` in the discovery
-  document) and refresh it when an unknown `kid` arrives, as the standard handlers do.
+- **Signing keys.** Validate tokens against the JWKS (`jwks_uri` in discovery) and refresh it when an unknown `kid`
+  arrives, as the standard handlers do. See [deployment and certificate rollover](deployment.md#docker) for when
+  portal instances load and select a successor.
 - **Organizations.** Besides `org_id`, `org_slug`, `org_name` and `org_role`, an application that uses
   organizations receives in `role` the roles the member holds *within the chosen organization* (set by the
   organization's admins), merged with those of their grants. An organization may require a second factor: a user

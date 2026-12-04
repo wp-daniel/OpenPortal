@@ -14,8 +14,8 @@ namespace OpenPortal.Web.Oidc;
 /// </para>
 /// <para>
 /// Rollover: when the newest certificate has less than <see cref="RenewBefore"/> left, a successor is created whose
-/// validity starts <see cref="PublishLead"/> later. Every valid certificate is loaded, so the successor's key is in
-/// the discovery document (<c>jwks_uri</c>) for that long before anything is signed with it, and applications that
+/// validity normally starts <see cref="PublishLead"/> later. Every unexpired certificate is loaded, so the successor's key is in
+/// the discovery document (<c>jwks_uri</c>) before anything is signed with it, and applications that
 /// cache the keys pick it up in time. OpenIddict signs with the valid certificate that expires last, so the switch
 /// happens at the first start after the successor became valid; tokens signed with the old key stay verifiable
 /// until it expires.
@@ -52,29 +52,48 @@ internal static class StoredCertificates
     {
         Directory.CreateDirectory(folder);
 
-        var valid = LoadValid(folder, name, password, now);
+        var valid = LoadUnexpired(folder, name, password, now, out var latestExpiry);
 
-        if (valid.Count == 0)
+        if (!valid.Exists(certificate => certificate.NotBefore.ToUniversalTime() <= now.UtcDateTime))
         {
-            Write(folder, $"{name}.pfx", Create(name, usage, now.AddMinutes(-5)), password);
-            valid = LoadValid(folder, name, password, now);
+            // A staged key cannot serve the portal yet. Keep expired files and anchor the recovery name
+            // to their latest expiry so simultaneous starts use the same path.
+            var fileName = valid.Count == 0 ? $"{name}.pfx" : $"{name}-recovery.pfx";
+            if (latestExpiry is { } expiredAt)
+            {
+                fileName = $"{name}-recovery-{expiredAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture)}.pfx";
+            }
+
+            Write(folder, fileName, Create(name, usage, now.AddMinutes(-5)), password);
+            valid.ForEach(certificate => certificate.Dispose());
+            valid = LoadUnexpired(folder, name, password, now, out _);
         }
 
         var newest = valid.MaxBy(certificate => certificate.NotAfter)!;
         if (newest.NotAfter.ToUniversalTime() - now.UtcDateTime < RenewBefore)
         {
-            // Named by its start, so a second instance doing the same at the same moment writes the same file name.
             var starts = now.Add(PublishLead);
+            var latestStart = new DateTimeOffset(newest.NotAfter.ToUniversalTime()).AddDays(-1);
+            if (starts > latestStart)
+            {
+                // A late restart must leave time to load the successor before the active key expires.
+                starts = latestStart > now ? latestStart : now;
+            }
+
+            // Named by its start, so simultaneous starts use the same path.
             Write(folder, $"{name}-{starts.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}.pfx", Create(name, usage, starts), password);
-            valid = LoadValid(folder, name, password, now);
+            valid.ForEach(certificate => certificate.Dispose());
+            valid = LoadUnexpired(folder, name, password, now, out _);
         }
 
         return valid;
     }
 
-    private static List<X509Certificate2> LoadValid(string folder, string name, string? password, DateTimeOffset now)
+    private static List<X509Certificate2> LoadUnexpired(
+        string folder, string name, string? password, DateTimeOffset now, out DateTimeOffset? latestExpiry)
     {
         var certificates = new List<X509Certificate2>();
+        latestExpiry = null;
 
         foreach (var path in Directory.GetFiles(folder, $"{name}*.pfx"))
         {
@@ -86,12 +105,18 @@ internal static class StoredCertificates
 
             var certificate = X509CertificateLoader.LoadPkcs12FromFile(path, password, X509KeyStorageFlags.EphemeralKeySet);
             // X.509 dates come back in local time.
-            if (certificate.NotAfter.ToUniversalTime() > now.UtcDateTime)
+            var expiry = new DateTimeOffset(certificate.NotAfter.ToUniversalTime());
+            if (expiry > now)
             {
                 certificates.Add(certificate);
             }
             else
             {
+                if (latestExpiry is null || expiry > latestExpiry)
+                {
+                    latestExpiry = expiry;
+                }
+
                 certificate.Dispose();
             }
         }

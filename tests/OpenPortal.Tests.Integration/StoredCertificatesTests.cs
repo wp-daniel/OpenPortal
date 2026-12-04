@@ -1,6 +1,8 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using OpenPortal.Web.Oidc;
 
 namespace OpenPortal.Tests.Integration;
@@ -55,6 +57,73 @@ public sealed class StoredCertificatesTests(OpenPortalFactory factory) : IClassF
             .ShouldBe([successor.Thumbprint]);
     }
 
+    [Theory]
+    [InlineData(-400)]
+    [InlineData(10)]
+    public void A_ring_without_a_current_certificate_recovers_without_overwriting_its_original_file(int originalStartDays)
+    {
+        var now = DateTimeOffset.UtcNow;
+        const X509KeyUsageFlags usage = X509KeyUsageFlags.DigitalSignature;
+        using var original = StoredCertificates.LoadKeyRing(_folder, "signing", usage, "secret", now.AddDays(originalStartDays)).Single();
+        var path = Path.Combine(_folder, "signing.pfx");
+        var originalBytes = File.ReadAllBytes(path);
+
+        using var recovered = StoredCertificates.LoadOrCreate(_folder, "signing", usage, "secret");
+        using var reloaded = StoredCertificates.LoadOrCreate(_folder, "signing", usage, "secret");
+
+        recovered.Thumbprint.ShouldNotBe(original.Thumbprint);
+        reloaded.Thumbprint.ShouldBe(recovered.Thumbprint);
+        File.ReadAllBytes(path).ShouldBe(originalBytes);
+        Directory.GetFiles(_folder, "*.pfx").Length.ShouldBe(2);
+    }
+
+    [Fact]
+    public void A_late_restart_stages_the_successor_before_the_current_certificate_expires()
+    {
+        const X509KeyUsageFlags usage = X509KeyUsageFlags.DigitalSignature;
+        var now = DateTimeOffset.UtcNow;
+        using var current = StoredCertificates.LoadKeyRing(_folder, "signing", usage, null, now).Single();
+        var expiry = new DateTimeOffset(current.NotAfter);
+
+        var ring = StoredCertificates.LoadKeyRing(_folder, "signing", usage, null, expiry.AddDays(-2));
+        using var loaded = ring.Single(certificate => certificate.Thumbprint == current.Thumbprint);
+        using var successor = ring.Single(certificate => certificate.Thumbprint != current.Thumbprint);
+
+        successor.NotBefore.ToUniversalTime().ShouldBe(expiry.AddDays(-1).UtcDateTime);
+    }
+
+    [Fact]
+    public async Task Readiness_warns_about_the_certificates_loaded_by_this_instance_and_fails_when_they_expire()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var signing = StoredCertificates.LoadKeyRing(_folder, "signing", X509KeyUsageFlags.DigitalSignature, null, now.AddDays(-350)).Single();
+        using var encryption = StoredCertificates.LoadKeyRing(_folder, "encryption", X509KeyUsageFlags.KeyEncipherment, null, now).Single();
+        var time = new AdjustableTimeProvider { Now = now };
+
+        await using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Oidc:UseEphemeralKeys", "false");
+            builder.UseSetting("Oidc:CertificatesPath", _folder);
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(time));
+        });
+        using var client = host.CreateClient();
+        using var initial = await client.GetAsync("/health/ready");
+        initial.StatusCode.ShouldBe(HttpStatusCode.OK);
+
+        // The successor is already valid on day ten, but this instance still signs with the original certificate.
+        time.Now = now.AddDays(10);
+        using var warning = await client.GetAsync("/health/ready");
+        var report = await Scenario.JsonAsync(warning, HttpStatusCode.OK);
+        report.GetProperty("checks").EnumerateArray().Single(check => check.GetProperty("name").GetString() == "oidc-certificates")
+            .GetProperty("status").GetString().ShouldBe("Degraded");
+
+        time.Now = now.AddDays(20);
+        using var unavailable = await client.GetAsync("/health/ready");
+        unavailable.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+        using var live = await client.GetAsync("/health/live");
+        live.StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task The_successor_key_is_published_before_it_signs_anything()
     {
@@ -89,5 +158,12 @@ public sealed class StoredCertificatesTests(OpenPortalFactory factory) : IClassF
         {
             // Best effort.
         }
+    }
+
+    private sealed class AdjustableTimeProvider : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

@@ -60,11 +60,13 @@ For optional Home card icons, set `Launchpad__IconDirectory` to a directory read
 such as `/data/application-icons`. Place a square PNG named `<client-id>.png` there for each application.
 The Home page shows the application's initial when an image is missing. Icons can be replaced without rebuilding the image.
 
-**Signing key rollover.** With `Oidc:CertificatesPath` the portal renews its own signing certificate: two months
-before one expires it writes a successor that becomes valid a week later and is published in the JWKS at once,
-so applications already trust it when it starts signing. Keys are read at startup: restart the instances (a
-rolling restart is enough) some time in that week. The **System** page lists the keys with their validity and
-which one signs. Certificates configured by path (below) are never renewed by the portal.
+**Certificate rollover.** With `Oidc:CertificatesPath`, a restart within 60 days of expiry prepares a successor
+for signing and encryption. The signing successor appears in JWKS at that startup. It normally becomes valid
+seven days later. A late restart shortens this lead time to allow the successor to be used before the old key expires.
+Restart all instances again once the successor is valid so OpenIddict selects it. If an instance starts without
+a currently valid stored key, it creates a replacement and keeps the existing files. Clients may need to sign in
+again after recovery. **System** lists key validity and the signing key selected by that instance. Certificates
+configured by path require manual renewal.
 
 Protect `/data` like a password store: whoever reads `/data/oidc` can mint tokens for every application. To
 use certificates of your own instead, set `Oidc:SigningCertificatePath` and `Oidc:EncryptionCertificatePath`
@@ -86,7 +88,10 @@ Set `Oidc:Issuer` to the canonical public issuer URI when the portal is served b
 instances. Use the same URI the applications configure as their authority. New OIDC authorizations also remember
 their issuer, so scheduled expiry jobs can sign back-channel logout requests without an HTTP request context.
 
-Terminate TLS in a proxy (Caddy, Traefik, nginx, a cloud load balancer) and forward to port 8080. Then:
+Terminate TLS in a proxy (Caddy, Traefik, nginx, a cloud load balancer) and forward to port 8080. Docker Compose
+publishes the portal on `127.0.0.1` by default for a proxy on the same host. For a proxy on a different host,
+set `PORTAL_BIND_ADDRESS` to the private ingress address and restrict the port to the proxy. A proxy on the
+same Docker network can use `portal:8080` directly. Then:
 
 - `ReverseProxy:Enabled=true`, so the portal reads the client's address and the `https` scheme from
   `X-Forwarded-For` / `X-Forwarded-Proto`. The address appears in the audit log and keys the rate limits; the
@@ -94,6 +99,7 @@ Terminate TLS in a proxy (Caddy, Traefik, nginx, a cloud load balancer) and forw
   (or its network in `KnownNetworks`) unless only the proxy can reach the container: a trusted header from
   anyone else would let them pick their own address.
 - keep `Identity:Cookie:RequireSecure=true`.
+- set `AllowedHosts` to the portal's public hostname and `Email:PublicUrl` to its canonical HTTPS URL.
 
 A minimal Caddyfile:
 
@@ -108,7 +114,7 @@ portal.example.com {
 | Endpoint | Meaning | Use it for |
 | --- | --- | --- |
 | `GET /health/live` | the process answers | liveness: restart when it fails |
-| `GET /health/ready` | every module's database answers (503 otherwise); `Degraded` when migrations are pending | readiness: route traffic only when it passes |
+| `GET /health/ready` | checks the module databases and operational dependencies. Returns 503 when a database is unreachable or an active OIDC certificate is outside its validity period. Pending migrations and certificates expiring in 60 days or less report `Degraded` with HTTP 200 | readiness and monitoring |
 
 Both are anonymous, exempt from rate limiting, and report only check names and states.
 

@@ -80,8 +80,8 @@ OpenIddict, on SQLite by default, organised as a modular monolith whose boundari
   tools; client credentials for an application's own API; revocation, introspection, back-channel logout)
 - Optional consent screen per application, and an *Authorized applications* list where each user withdraws an
   application's access to their account
-- Client secret rotation with an overlap during which the previous secret still works, and token signing keys that
-  roll over by themselves (a successor is published before it signs)
+- Client secret rotation with an overlap during which the previous secret still works, and staged rollover of
+  stored token signing keys. The successor is published before it signs during a planned restart.
 - The standard OpenID Connect claims, each behind its scope: `given_name`, `family_name`, `locale`, `updated_at`
   (`profile`), `email_verified` (`email`), `phone_number` (`phone`), `address` (`address`), plus `auth_time`; an
   application can ask for a fresh sign-in with `max_age` or `prompt=login` (the session is kept until the person signs
@@ -183,9 +183,10 @@ cd src/OpenPortal.Web/ClientApp && npm run lint
 The portal is an OpenID Connect provider. Another ASP.NET Core application signs its users in through it, and
 the portal decides who may:
 
-1. Reference `src/OpenPortal.Client` and call `builder.Services.AddOpenPortalAuthentication(builder.Configuration)`
-   plus `app.MapOpenPortalSignOut()`. Configure the `OpenPortal` section (`Authority`, `ClientId`, `BaseUrl`,
-   and in user secrets `ProvisioningKey`).
+1. Reference `src/OpenPortal.Client` and call `builder.Services.AddOpenPortalAuthentication(builder.Configuration)`.
+   Map `app.MapOpenPortalBackChannelLogout()` and use the sample's antiforgery-protected `app.MapOpenPortalSignOut()`.
+   Configure the `OpenPortal` section (`Authority`, `ClientId`, `BaseUrl` and, for announcements, `ProvisioningKey`
+   in user secrets).
 2. On start-up the application announces itself and appears under **Administration → Applications** as
    *waiting for approval*. (Or register it by hand there.)
 3. Approve it: the portal shows the client secret once. Put it in the application's `OpenPortal:ClientSecret`.
@@ -250,7 +251,7 @@ docker compose up -d --build
 ```
 
 The compose file runs PostgreSQL, a one-shot `migrate` step (the image started with `--migrate`) and the portal
-on port 8080, which expects a TLS-terminating reverse proxy in front. The image alone runs one instance on SQLite
+on `127.0.0.1:8080` by default for a TLS-terminating reverse proxy on the same host. The image alone runs one instance on SQLite
 (`docker run -p 8080:8080 -v openportal:/data openportal`). Without Docker:
 
 ```bash

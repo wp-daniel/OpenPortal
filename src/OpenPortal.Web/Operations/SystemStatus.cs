@@ -63,7 +63,7 @@ public sealed class SystemStatus
     private readonly IEmailSender _email;
     private readonly IExternalLoginProviders _providers;
     private readonly IOptions<DatabaseOptions> _database;
-    private readonly IOptions<OpenIddictServerOptions> _oidc;
+    private readonly IOptionsMonitor<OpenIddictServerOptions> _oidc;
     private readonly IConfiguration _configuration;
     private readonly IWebHostEnvironment _environment;
 
@@ -75,7 +75,7 @@ public sealed class SystemStatus
         IEmailSender email,
         IExternalLoginProviders providers,
         IOptions<DatabaseOptions> database,
-        IOptions<OpenIddictServerOptions> oidc,
+        IOptionsMonitor<OpenIddictServerOptions> oidc,
         IConfiguration configuration,
         IWebHostEnvironment environment)
     {
@@ -94,16 +94,14 @@ public sealed class SystemStatus
     public async Task<SystemStatusDto> GetAsync(CancellationToken cancellationToken)
     {
         var report = await _health.CheckHealthAsync(cancellationToken).ConfigureAwait(false);
-        // The certificate OpenIddict signs with is the valid one that lasts longest (see StoredCertificates).
-        var now = DateTime.UtcNow;
-        var certificates = _oidc.Value.SigningCredentials
-            .Select(credentials => credentials.Key)
+        // The order is fixed when OpenIddict loads its configuration, even after a staged key becomes valid.
+        var credentials = _oidc.CurrentValue.SigningCredentials;
+        var certificates = credentials
+            .Select(credential => credential.Key)
             .OfType<X509SecurityKey>()
             .Select(key => key.Certificate)
             .ToList();
-        var inUse = certificates
-            .Where(certificate => certificate.NotBefore.ToUniversalTime() <= now && certificate.NotAfter.ToUniversalTime() > now)
-            .MaxBy(certificate => certificate.NotAfter);
+        var inUse = (credentials[0].Key as X509SecurityKey)?.Certificate;
 
         return new SystemStatusDto(
             PortalBuild.Version,

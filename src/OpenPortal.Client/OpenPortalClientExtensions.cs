@@ -18,9 +18,8 @@ public static class OpenPortalClientExtensions
     /// Signs users in through the portal (OpenID Connect, authorization code with PKCE) into a local cookie,
     /// and announces the application to the portal so an administrator can approve it.
     /// <para>
-    /// The portal decides who may sign in: a user without access to this application never gets back here
-    /// with a session. A user whose access is withdrawn cannot sign in again and the saved tokens can no longer
-    /// be refreshed, but the local cookie session is not re-checked: it lasts until it expires or the user signs out.
+    /// The portal checks application access at sign-in and token refresh. Map the back-channel logout endpoint
+    /// to end the local cookie session on its next request after the portal delivers a logout notification.
     /// </para>
     /// </summary>
     public static IServiceCollection AddOpenPortalAuthentication(
@@ -134,6 +133,7 @@ public static class OpenPortalClientExtensions
     /// <summary>
     /// Maps a sign-out endpoint that ends both the local session and the portal session, then returns to
     /// <paramref name="returnUrl"/> through the portal's end-session endpoint.
+    /// Require authentication and validate an antiforgery token on the application's form and endpoint.
     /// </summary>
     public static IEndpointConventionBuilder MapOpenPortalSignOut(
         this IEndpointRouteBuilder endpoints,

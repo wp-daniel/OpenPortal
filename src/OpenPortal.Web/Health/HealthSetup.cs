@@ -15,9 +15,8 @@ namespace OpenPortal.Web.Health;
 /// <list type="bullet">
 /// <item><c>/health/live</c>: the process answers. Checks nothing else, so a database outage does not get the
 /// container restarted in a loop.</item>
-/// <item><c>/health/ready</c>: every module's database is reachable (503 when one is not) and its migrations are
-/// applied (<c>Degraded</c>, still 200, when some are pending: the portal runs, but a deployment step was
-/// skipped).</item>
+/// <item><c>/health/ready</c>: verifies database availability, applied migrations, OIDC certificates and background
+/// operations. Unhealthy checks return 503. Degraded checks keep HTTP 200.</item>
 /// </list>
 /// Both are anonymous and name only the checks and their state, never an exception or a connection string.
 /// </summary>
@@ -35,6 +34,7 @@ public static class HealthSetup
             .AddCheck<DatabaseHealthCheck<AccessDbContext>>("database-access", tags: [ReadyTag])
             .AddCheck<DatabaseHealthCheck<AuditDbContext>>("database-audit", tags: [ReadyTag])
             .AddCheck<DatabaseHealthCheck<NotificationsDbContext>>("database-notifications", tags: [ReadyTag])
+            .AddCheck<OidcCredentialsHealthCheck>("oidc-certificates", tags: [ReadyTag])
             .AddCheck<OutboxHealthCheck>("delivery-queue", tags: [ReadyTag])
             .AddCheck<BackgroundJobHealthCheck>("background-jobs", tags: [ReadyTag]);
 
