@@ -36,6 +36,9 @@ public static class UserImportErrors
     public static readonly Error FileInvalid =
         Error.Validation("users.import_file_invalid", $"Send one CSV file (UTF-8, at most {UserCsv.MaxImportBytes / 1024} KB) as the file part.");
 
+    public static readonly Error UnterminatedQuote =
+        Error.Validation("users.import_unterminated_quote", "The CSV record starting on line {0} has a field with no closing quote.");
+
     public static readonly Error EmailInvalid = Error.Validation("users.import_email_invalid", "The address is not valid.");
 
     public static readonly Error Duplicate = Error.Validation("users.import_duplicate", "The address appears earlier in the file.");

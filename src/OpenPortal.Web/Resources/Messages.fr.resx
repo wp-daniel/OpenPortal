@@ -1417,6 +1417,7 @@
   <data name="error.users.import_no_email_column" xml:space="preserve"><value>Le fichier doit avoir une ligne d'en-tête avec une colonne email.</value></data>
   <data name="error.users.import_too_many_rows" xml:space="preserve"><value>Un fichier contient au plus 1 000 comptes.</value></data>
   <data name="error.users.import_file_invalid" xml:space="preserve"><value>Envoyez un seul fichier CSV (UTF-8, 1 Mo au plus).</value></data>
+  <data name="error.users.import_unterminated_quote" xml:space="preserve"><value>Un champ de l’enregistrement CSV qui commence à la ligne {0} est dépourvu de guillemet fermant.</value></data>
   <data name="error.users.import_email_invalid" xml:space="preserve"><value>L'adresse n'est pas valide.</value></data>
   <data name="error.users.import_duplicate" xml:space="preserve"><value>L'adresse figure déjà plus haut dans le fichier.</value></data>
   <data name="error.users.import_group_unknown" xml:space="preserve"><value>Un groupe de la ligne n'existe pas.</value></data>

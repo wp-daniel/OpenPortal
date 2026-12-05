@@ -1417,6 +1417,7 @@
   <data name="error.users.import_no_email_column" xml:space="preserve"><value>Il file deve avere una riga di intestazione con una colonna email.</value></data>
   <data name="error.users.import_too_many_rows" xml:space="preserve"><value>Un file può contenere al massimo 1.000 account.</value></data>
   <data name="error.users.import_file_invalid" xml:space="preserve"><value>Invia un solo file CSV (UTF-8, al massimo 1 MB).</value></data>
+  <data name="error.users.import_unterminated_quote" xml:space="preserve"><value>Nel record CSV che inizia alla riga {0}, un campo è privo delle virgolette di chiusura.</value></data>
   <data name="error.users.import_email_invalid" xml:space="preserve"><value>L'indirizzo non è valido.</value></data>
   <data name="error.users.import_duplicate" xml:space="preserve"><value>L'indirizzo compare già prima nel file.</value></data>
   <data name="error.users.import_group_unknown" xml:space="preserve"><value>Un gruppo della riga non esiste.</value></data>

@@ -1417,6 +1417,7 @@
   <data name="error.users.import_no_email_column" xml:space="preserve"><value>El archivo necesita una fila de encabezado con una columna email.</value></data>
   <data name="error.users.import_too_many_rows" xml:space="preserve"><value>Un archivo admite como máximo 1.000 cuentas.</value></data>
   <data name="error.users.import_file_invalid" xml:space="preserve"><value>Envía un único archivo CSV (UTF-8, máximo 1 MB).</value></data>
+  <data name="error.users.import_unterminated_quote" xml:space="preserve"><value>Un campo del registro CSV que empieza en la línea {0} no tiene comillas de cierre.</value></data>
   <data name="error.users.import_email_invalid" xml:space="preserve"><value>La dirección no es válida.</value></data>
   <data name="error.users.import_duplicate" xml:space="preserve"><value>La dirección ya aparece antes en el archivo.</value></data>
   <data name="error.users.import_group_unknown" xml:space="preserve"><value>Un grupo de la fila no existe.</value></data>

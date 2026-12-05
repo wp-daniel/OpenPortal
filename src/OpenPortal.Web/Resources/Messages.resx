@@ -1417,6 +1417,7 @@
   <data name="error.users.import_no_email_column" xml:space="preserve"><value>The file needs a header line with an email column.</value></data>
   <data name="error.users.import_too_many_rows" xml:space="preserve"><value>A file holds at most 1,000 accounts.</value></data>
   <data name="error.users.import_file_invalid" xml:space="preserve"><value>Send one CSV file (UTF-8, at most 1 MB).</value></data>
+  <data name="error.users.import_unterminated_quote" xml:space="preserve"><value>The CSV record starting on line {0} has a field with no closing quote.</value></data>
   <data name="error.users.import_email_invalid" xml:space="preserve"><value>The address is not valid.</value></data>
   <data name="error.users.import_duplicate" xml:space="preserve"><value>The address appears earlier in the file.</value></data>
   <data name="error.users.import_group_unknown" xml:space="preserve"><value>A group in the row does not exist.</value></data>

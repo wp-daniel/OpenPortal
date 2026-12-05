@@ -57,6 +57,7 @@ public static class Csv
     /// semicolons than commas outside quotes. A leading byte-order mark is dropped, blank lines are skipped and
     /// fields are not trimmed (the caller decides what whitespace means).
     /// </summary>
+    /// <exception cref="FormatException">A quoted field has no closing quote.</exception>
     public static IReadOnlyList<IReadOnlyList<string>> Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
@@ -72,10 +73,16 @@ public static class Csv
         var field = new StringBuilder();
         var quoted = false;
         var fieldStarted = false;
+        var line = 1;
+        var recordStartLine = 1;
 
         for (var i = 0; i < text.Length; i++)
         {
             var c = text[i];
+            if (c == '\r' || (c == '\n' && (i == 0 || text[i - 1] != '\r')))
+            {
+                line++;
+            }
 
             if (quoted)
             {
@@ -118,12 +125,18 @@ public static class Csv
                 }
 
                 EndRow();
+                recordStartLine = line;
             }
             else
             {
                 field.Append(c);
                 fieldStarted = true;
             }
+        }
+
+        if (quoted)
+        {
+            throw new UnterminatedCsvQuoteException(recordStartLine);
         }
 
         EndRow();
@@ -173,4 +186,9 @@ public static class Csv
 
         return semicolons > commas ? ';' : ',';
     }
+}
+
+internal sealed class UnterminatedCsvQuoteException(int line) : FormatException("A quoted CSV field has no closing quote.")
+{
+    public int Line { get; } = line;
 }

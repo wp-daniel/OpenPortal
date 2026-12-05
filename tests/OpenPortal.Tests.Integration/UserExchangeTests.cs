@@ -90,6 +90,30 @@ public sealed class UserExchangeTests(OpenPortalFactory factory) : IClassFixture
         await Scenario.ExpectErrorAsync(response, HttpStatusCode.BadRequest, "users.import_no_email_column");
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_unterminated_quoted_field_rejects_the_whole_file(bool dryRun)
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        var first = Scenario.UniqueEmail("csv-first");
+        var broken = Scenario.UniqueEmail("csv-broken");
+        var last = Scenario.UniqueEmail("csv-last");
+        using var content = Form($"email,firstName\r\n\r\n{first},Valid\r\n{broken},\"Broken\r\n{last},Last");
+
+        using var response = await admin.PostFormDataAsync($"/api/admin/users/import?dryRun={dryRun.ToString().ToLowerInvariant()}", content);
+        var problem = await Scenario.JsonAsync(response, HttpStatusCode.BadRequest);
+        problem.GetProperty("errorCode").GetString().ShouldBe("users.import_unterminated_quote");
+        problem.GetProperty("line").GetInt32().ShouldBe(4);
+        problem.GetProperty("detail").GetString()!.ShouldContain("4");
+
+        foreach (var email in new[] { first, broken, last })
+        {
+            (await Scenario.GetJsonAsync(admin, $"/api/admin/invitations?search={Uri.EscapeDataString(email)}"))
+                .GetProperty("items").GetArrayLength().ShouldBe(0);
+        }
+    }
+
     [Fact]
     public async Task Bulk_actions_report_each_account_and_respect_the_usual_checks()
     {

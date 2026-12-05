@@ -379,9 +379,19 @@ public sealed class AdminUsersController : ControllerBase
             text = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var imported = await _csv.ImportAsync(text, dryRun, updateExisting, cancellationToken).ConfigureAwait(false);
-
-        return imported.IsSuccess ? Ok(imported.Value) : ProblemResults.FromResult(HttpContext, imported);
+        try
+        {
+            var imported = await _csv.ImportAsync(text, dryRun, updateExisting, cancellationToken).ConfigureAwait(false);
+            return imported.IsSuccess ? Ok(imported.Value) : ProblemResults.FromResult(HttpContext, imported);
+        }
+        catch (UnterminatedCsvQuoteException exception)
+        {
+            var error = UserImportErrors.UnterminatedQuote;
+            var problem = Infrastructure.ProblemDetailsFactory.Create(HttpContext, error);
+            problem.Detail = string.Format(CultureInfo.CurrentCulture, problem.Detail ?? error.Description, exception.Line);
+            problem.Extensions["line"] = exception.Line;
+            return problem.ToActionResult();
+        }
     }
 
     /// <summary>
