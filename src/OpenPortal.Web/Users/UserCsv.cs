@@ -275,12 +275,9 @@ public sealed class UserCsv
                 Country = cell("country") ?? user.Country,
             };
 
-            if (dryRun)
-            {
-                return ("updated", null);
-            }
-
-            var updated = await _users.UpdateUserAsync(existing.Id, update, cancellationToken).ConfigureAwait(false);
+            var updated = dryRun
+                ? await _users.ValidateUpdateAsync(existing.Id, update, cancellationToken).ConfigureAwait(false)
+                : await _users.UpdateUserAsync(existing.Id, update, cancellationToken).ConfigureAwait(false);
             return updated.IsSuccess ? ("updated", null) : ("error", updated.Error.Code);
         }
 
@@ -302,22 +299,17 @@ public sealed class UserCsv
             return ("error", memberships.Error.Code);
         }
 
-        if (dryRun)
+        var request = new CreateInvitationRequest
         {
-            return ("invited", null);
-        }
-
-        var invited = await _invitations.CreateAsync(
-                new CreateInvitationRequest
-                {
-                    Email = email,
-                    FirstName = cell("firstName"),
-                    LastName = cell("lastName"),
-                    GroupIds = groupIds,
-                    OrganizationIds = organizationIds,
-                },
-                cancellationToken)
-            .ConfigureAwait(false);
+            Email = email,
+            FirstName = cell("firstName"),
+            LastName = cell("lastName"),
+            GroupIds = groupIds,
+            OrganizationIds = organizationIds,
+        };
+        var invited = dryRun
+            ? await _invitations.ValidateCreateAsync(request, cancellationToken).ConfigureAwait(false)
+            : await _invitations.CreateAsync(request, cancellationToken).ConfigureAwait(false);
 
         return invited.IsSuccess ? ("invited", null) : ("error", invited.Error.Code);
     }

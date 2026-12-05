@@ -45,6 +45,9 @@ public interface IUserAdministrationService
         UpdateUserRequest request,
         CancellationToken cancellationToken);
 
+    /// <summary>Validates an account update without changing the user.</summary>
+    Task<Result> ValidateUpdateAsync(Guid userId, UpdateUserRequest request, CancellationToken cancellationToken);
+
     /// <summary>
     /// Sets a new password for an account and rotates its security stamp, terminating that account's
     /// existing sessions.

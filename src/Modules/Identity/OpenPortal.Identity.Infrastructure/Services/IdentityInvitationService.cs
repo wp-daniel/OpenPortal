@@ -114,15 +114,27 @@ internal sealed class IdentityInvitationService : IInvitationService
 
     public async Task<Result<InvitationIssuedDto>> CreateAsync(CreateInvitationRequest request, CancellationToken cancellationToken)
     {
+        var prepared = await PrepareForAdminAsync(request, cancellationToken).ConfigureAwait(false);
+        return await IssueAsync(prepared, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result> ValidateCreateAsync(CreateInvitationRequest request, CancellationToken cancellationToken)
+    {
+        var prepared = await PrepareForAdminAsync(request, cancellationToken).ConfigureAwait(false);
+        return prepared.IsSuccess ? Result.Success() : Result.Failure(prepared.Error);
+    }
+
+    private async Task<Result<PreparedInvitation>> PrepareForAdminAsync(CreateInvitationRequest request, CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(request);
 
         var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.InviteUsers, cancellationToken).ConfigureAwait(false);
         if (guard.IsFailure)
         {
-            return Result<InvitationIssuedDto>.Failure(guard.Error);
+            return Result<PreparedInvitation>.Failure(guard.Error);
         }
 
-        return await IssueAsync(request, cancellationToken).ConfigureAwait(false);
+        return await PrepareInvitationAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<InvitationIssuedDto>> CreateForOrganizationAsync(
@@ -139,7 +151,7 @@ internal sealed class IdentityInvitationService : IInvitationService
             return Result<InvitationIssuedDto>.Failure(guard.Error);
         }
 
-        return await IssueAsync(
+        var prepared = await PrepareInvitationAsync(
                 new CreateInvitationRequest
                 {
                     Email = request.Email,
@@ -151,20 +163,21 @@ internal sealed class IdentityInvitationService : IInvitationService
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+        return await IssueAsync(prepared, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<Result<InvitationIssuedDto>> IssueAsync(CreateInvitationRequest request, CancellationToken cancellationToken)
+    private async Task<Result<PreparedInvitation>> PrepareInvitationAsync(CreateInvitationRequest request, CancellationToken cancellationToken)
     {
         if (_currentUser.UserId is not Guid inviterId)
         {
-            return Result<InvitationIssuedDto>.Failure(UserErrors.NotAuthenticated);
+            return Result<PreparedInvitation>.Failure(UserErrors.NotAuthenticated);
         }
 
         var email = request.Email.Trim();
 
         if (await _userManager.FindByEmailAsync(email).ConfigureAwait(false) is not null)
         {
-            return Result<InvitationIssuedDto>.Failure(UserErrors.DuplicateEmail);
+            return Result<PreparedInvitation>.Failure(UserErrors.DuplicateEmail);
         }
 
         var now = _clock.UtcNow;
@@ -181,7 +194,7 @@ internal sealed class IdentityInvitationService : IInvitationService
 
         if (waiting)
         {
-            return Result<InvitationIssuedDto>.Failure(UserErrors.InvitationAlreadyPending);
+            return Result<PreparedInvitation>.Failure(UserErrors.InvitationAlreadyPending);
         }
 
         var settings = await _settings.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -200,12 +213,19 @@ internal sealed class IdentityInvitationService : IInvitationService
             now,
             TimeSpan.FromDays(settings.InvitationLifetimeDays));
 
-        if (created.IsFailure)
+        return created.IsSuccess
+            ? Result<PreparedInvitation>.Success(new PreparedInvitation(created.Value, token))
+            : Result<PreparedInvitation>.Failure(created.Error);
+    }
+
+    private async Task<Result<InvitationIssuedDto>> IssueAsync(Result<PreparedInvitation> prepared, CancellationToken cancellationToken)
+    {
+        if (prepared.IsFailure)
         {
-            return Result<InvitationIssuedDto>.Failure(created.Error);
+            return Result<InvitationIssuedDto>.Failure(prepared.Error);
         }
 
-        var invitation = created.Value;
+        var (invitation, token) = prepared.Value;
         _dbContext.Invitations.Add(invitation);
         await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
@@ -226,6 +246,8 @@ internal sealed class IdentityInvitationService : IInvitationService
 
         return Result<InvitationIssuedDto>.Success(await IssuedAsync(invitation, token, sent, cancellationToken).ConfigureAwait(false));
     }
+
+    private sealed record PreparedInvitation(UserInvitation Invitation, string Token);
 
     public async Task<Result<InvitationIssuedDto>> ResendAsync(Guid invitationId, CancellationToken cancellationToken)
     {

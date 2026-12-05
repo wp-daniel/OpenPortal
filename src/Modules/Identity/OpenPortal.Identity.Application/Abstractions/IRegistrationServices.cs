@@ -48,6 +48,9 @@ public interface IInvitationService
     /// </summary>
     Task<Result<InvitationIssuedDto>> CreateAsync(CreateInvitationRequest request, CancellationToken cancellationToken);
 
+    /// <summary>Validates an invitation without saving it or sending email.</summary>
+    Task<Result> ValidateCreateAsync(CreateInvitationRequest request, CancellationToken cancellationToken);
+
     /// <summary>
     /// Invites an address into one organization, for that organization's own administrators (no users page needed). The
     /// invitation promises a membership of that organization only.

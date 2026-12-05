@@ -90,6 +90,37 @@ public sealed class UserExchangeTests(OpenPortalFactory factory) : IClassFixture
         await Scenario.ExpectErrorAsync(response, HttpStatusCode.BadRequest, "users.import_no_email_column");
     }
 
+    [Fact]
+    public async Task A_preview_uses_the_same_invitation_and_account_validation_as_import()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        var existing = await factory.CreateUserAsync(Scenario.UniqueEmail("known"), Scenario.Password);
+        var invalidPhone = await factory.CreateUserAsync(Scenario.UniqueEmail("phone"), Scenario.Password);
+        var originalName = (await Scenario.GetJsonAsync(admin, $"/api/admin/users/{existing.Id}")).GetProperty("firstName").GetString();
+        var fresh = Scenario.UniqueEmail("csv-invalid");
+        var pending = Scenario.UniqueEmail("csv-pending");
+        using (var issued = await admin.PostAsync("/api/admin/invitations", new { email = pending }))
+        {
+            issued.StatusCode.ShouldBe(HttpStatusCode.Created);
+        }
+
+        var longName = new string('A', 61);
+        var file = $"email,firstName,phoneNumber\n{fresh},{longName},\n{existing.Email},{longName},\n{invalidPhone.Email},,invalid\n{pending},Pending,\n";
+        var preview = await ImportAsync(admin, file, dryRun: true, updateExisting: true);
+        var imported = await ImportAsync(admin, file, dryRun: false, updateExisting: true);
+
+        var errors = new[] { "identity.name_too_long", "identity.name_too_long", "identity.invalid_phone_number", "identity.invitation_already_pending" };
+        foreach (var result in new[] { preview, imported })
+        {
+            Outcomes(result).ShouldBe(["error", "error", "error", "error"]);
+            result.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("errorCode").GetString()).ShouldBe(errors);
+        }
+
+        (await Scenario.GetJsonAsync(admin, $"/api/admin/invitations?search={Uri.EscapeDataString(fresh)}"))
+            .GetProperty("items").GetArrayLength().ShouldBe(0);
+        (await Scenario.GetJsonAsync(admin, $"/api/admin/users/{existing.Id}")).GetProperty("firstName").GetString().ShouldBe(originalName);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

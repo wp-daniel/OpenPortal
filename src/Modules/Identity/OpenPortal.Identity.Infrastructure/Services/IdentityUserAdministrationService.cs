@@ -427,39 +427,13 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         UpdateUserRequest request,
         CancellationToken cancellationToken)
     {
-        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
-        if (guard.IsFailure)
+        var prepared = await PrepareUpdateAsync(userId, request, cancellationToken).ConfigureAwait(false);
+        if (prepared.IsFailure)
         {
-            return Result<UserSummaryDto>.Failure(guard.Error);
+            return Result<UserSummaryDto>.Failure(prepared.Error);
         }
 
-        ArgumentNullException.ThrowIfNull(request);
-
-        var lookup = await _userLookup.FindAsync(userId, cancellationToken).ConfigureAwait(false);
-        if (lookup.IsFailure)
-        {
-            return Result<UserSummaryDto>.Failure(lookup.Error);
-        }
-
-        var user = lookup.Value;
-        var effectiveRoles = RolesFor(request.IsAdministrator);
-
-        var changeable = await _guard.EnsureMayChangeAsync(user).ConfigureAwait(false);
-        var assignable = changeable.IsSuccess ? _guard.EnsureMayAssign(effectiveRoles) : changeable;
-        if (assignable.IsFailure)
-        {
-            return Result<UserSummaryDto>.Failure(assignable.Error);
-        }
-
-        var currentRoles = await _userManager.GetRolesAsync(user).ConfigureAwait(false);
-
-        if (_currentUser.UserId == userId && !SameMembership(currentRoles, effectiveRoles))
-        {
-            // An administrator editing their own roles could lock themselves out, and a role they grant
-            // themselves is a privilege change that should go through a separate, audited path.
-            return Result<UserSummaryDto>.Failure(UserErrors.CannotModifyOwnRoles);
-        }
-
+        var (user, currentRoles, effectiveRoles) = prepared.Value;
         var rename = user.UpdateDetails(request.ToDetails(), _clock.UtcNow);
         if (rename.IsFailure)
         {
@@ -514,6 +488,49 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
         return Result<UserSummaryDto>.Success(ToSummary(user, effectiveRoles, _clock.UtcNow));
     }
+
+    public async Task<Result> ValidateUpdateAsync(Guid userId, UpdateUserRequest request, CancellationToken cancellationToken)
+    {
+        var prepared = await PrepareUpdateAsync(userId, request, cancellationToken).ConfigureAwait(false);
+        return prepared.IsSuccess ? ApplicationUser.ValidateDetails(request.ToDetails()) : Result.Failure(prepared.Error);
+    }
+
+    private async Task<Result<UserUpdate>> PrepareUpdateAsync(Guid userId, UpdateUserRequest request, CancellationToken cancellationToken)
+    {
+        var guard = await _guard.EnsureCanAsync(UserAdministrationOperation.ManageUsers, cancellationToken).ConfigureAwait(false);
+        if (guard.IsFailure)
+        {
+            return Result<UserUpdate>.Failure(guard.Error);
+        }
+
+        ArgumentNullException.ThrowIfNull(request);
+
+        var lookup = await _userLookup.FindAsync(userId, cancellationToken).ConfigureAwait(false);
+        if (lookup.IsFailure)
+        {
+            return Result<UserUpdate>.Failure(lookup.Error);
+        }
+
+        var user = lookup.Value;
+        var effectiveRoles = RolesFor(request.IsAdministrator);
+        var changeable = await _guard.EnsureMayChangeAsync(user).ConfigureAwait(false);
+        var assignable = changeable.IsSuccess ? _guard.EnsureMayAssign(effectiveRoles) : changeable;
+        if (assignable.IsFailure)
+        {
+            return Result<UserUpdate>.Failure(assignable.Error);
+        }
+
+        var currentRoles = await _userManager.GetRolesAsync(user).ConfigureAwait(false);
+        if (_currentUser.UserId == userId && !SameMembership(currentRoles, effectiveRoles))
+        {
+            // An administrator editing their own roles could lock themselves out or grant themselves privileges.
+            return Result<UserUpdate>.Failure(UserErrors.CannotModifyOwnRoles);
+        }
+
+        return Result<UserUpdate>.Success(new UserUpdate(user, currentRoles, effectiveRoles));
+    }
+
+    private sealed record UserUpdate(ApplicationUser User, IList<string> CurrentRoles, IReadOnlyList<string> EffectiveRoles);
 
     public async Task<Result> ResetPasswordAsync(
         Guid userId,

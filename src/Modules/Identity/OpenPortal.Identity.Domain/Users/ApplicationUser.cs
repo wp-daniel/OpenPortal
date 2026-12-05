@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Identity;
+using OpenPortal.SharedKernel.Results;
 using OpenPortal.SharedKernel.Text;
 
 namespace OpenPortal.Identity.Domain.Users;
@@ -266,6 +267,33 @@ public sealed class ApplicationUser : IdentityUser<Guid>
     /// </summary>
     public SharedKernel.Results.Result UpdateDetails(UserDetails details, DateTimeOffset now)
     {
+        var result = NormalizeDetails(details);
+        if (result.IsFailure)
+        {
+            return result;
+        }
+
+        var normalized = result.Value;
+        FirstName = normalized.FirstName!;
+        LastName = normalized.LastName!;
+        DisplayName = $"{FirstName} {LastName}";
+        PhoneNumber = normalized.PhoneNumber;
+        JobTitle = normalized.JobTitle;
+        Company = normalized.Company;
+        Department = normalized.Department;
+        AddressLine = normalized.AddressLine;
+        City = normalized.City;
+        PostalCode = normalized.PostalCode;
+        Country = normalized.Country;
+        UpdatedAtUtc = now;
+
+        return Result.Success();
+    }
+
+    public static Result ValidateDetails(UserDetails details) => NormalizeDetails(details);
+
+    private static Result<UserDetails> NormalizeDetails(UserDetails details)
+    {
         ArgumentNullException.ThrowIfNull(details);
 
         var first = TextRules.Normalise(details.FirstName);
@@ -273,30 +301,29 @@ public sealed class ApplicationUser : IdentityUser<Guid>
 
         if (first is null)
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.FirstNameRequired);
+            return Result<UserDetails>.Failure(UserErrors.FirstNameRequired);
         }
 
         if (last is null)
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.LastNameRequired);
+            return Result<UserDetails>.Failure(UserErrors.LastNameRequired);
         }
 
         if (first.Length > NameMaxLength || last.Length > NameMaxLength)
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.NameTooLong);
+            return Result<UserDetails>.Failure(UserErrors.NameTooLong);
         }
 
         // Two names within their own limit can still overflow the display name column by the space.
-        var displayName = $"{first} {last}";
-        if (displayName.Length > DisplayNameMaxLength)
+        if (first.Length + 1 + last.Length > DisplayNameMaxLength)
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.DisplayNameTooLong);
+            return Result<UserDetails>.Failure(UserErrors.DisplayNameTooLong);
         }
 
         var phone = TextRules.Normalise(details.PhoneNumber);
         if (phone is not null && !IsWellFormedPhoneNumber(phone))
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.InvalidPhoneNumber);
+            return Result<UserDetails>.Failure(UserErrors.InvalidPhoneNumber);
         }
 
         var jobTitle = TextRules.Normalise(details.JobTitle);
@@ -310,23 +337,10 @@ public sealed class ApplicationUser : IdentityUser<Guid>
         if (new[] { jobTitle, company, department, addressLine, city, postalCode, country }
             .Any(value => value is not null && value.Length > DetailMaxLength))
         {
-            return SharedKernel.Results.Result.Failure(UserErrors.DetailTooLong);
+            return Result<UserDetails>.Failure(UserErrors.DetailTooLong);
         }
 
-        FirstName = first;
-        LastName = last;
-        DisplayName = displayName;
-        PhoneNumber = phone;
-        JobTitle = jobTitle;
-        Company = company;
-        Department = department;
-        AddressLine = addressLine;
-        City = city;
-        PostalCode = postalCode;
-        Country = country;
-        UpdatedAtUtc = now;
-
-        return SharedKernel.Results.Result.Success();
+        return Result<UserDetails>.Success(new UserDetails(first, last, phone, jobTitle, company, department, addressLine, city, postalCode, country));
     }
 
     /// <summary>Digits with an optional leading <c>+</c>; spaces, dots, dashes and brackets are tolerated.</summary>
