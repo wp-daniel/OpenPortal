@@ -85,11 +85,12 @@ public sealed class PersonalDataExport
         Generated: {generatedAt.UtcDateTime.ToString("u", CultureInfo.InvariantCulture)}
 
         data.json            Everything the portal holds about you, by section:
-                               account        your profile, roles, sign-in facts and accepted documents
-                               access         groups, organizations, application grants, access requests
-                                              and the applications you signed in to
-                               notifications  your notifications
-                               activity       the security log entries about you
+                               account                  your profile, roles, device sessions and accepted documents
+                               access                   groups, organizations, application grants, access requests
+                                                        and the applications you signed in to
+                               notifications            your notifications
+                               notificationPreferences  your email delivery preference
+                               activity                 the security log entries about you
         profile-picture.*    Your profile picture, if you set one.
 
         Passwords, second-factor keys and tokens are never included.

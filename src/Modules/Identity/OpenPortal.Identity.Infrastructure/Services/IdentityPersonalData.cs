@@ -8,7 +8,7 @@ using OpenPortal.SharedKernel.Privacy;
 namespace OpenPortal.Identity.Infrastructure.Services;
 
 /// <summary>
-/// The account section of a personal data export: profile, roles, sign-in facts, the privacy documents accepted and
+/// The account section of a personal data export: profile, roles, device sessions, the privacy documents accepted and
 /// the invitation that created the account. Never the password hash, the security stamp, the authenticator key or
 /// the recovery codes; the picture travels as a file of its own (the host adds it).
 /// </summary>
@@ -64,6 +64,23 @@ internal sealed class IdentityPersonalData : IPersonalDataSource
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        var sessions = await _db.UserSessions.AsNoTracking()
+            .Where(session => session.UserId == userId && session.EndReason != SessionEndReason.Replaced)
+            .OrderByDescending(session => session.CreatedAtUtc)
+            .Select(session => new
+            {
+                session.Device,
+                session.IpAddress,
+                session.CreatedAtUtc,
+                session.LastSeenAtUtc,
+                session.ExpiresAtUtc,
+                session.EndedAtUtc,
+                session.Persistent,
+                impersonated = session.ImpersonatorId != null,
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
         return new
         {
             profile = new
@@ -101,6 +118,7 @@ internal sealed class IdentityPersonalData : IPersonalDataSource
                 externalLogins = logins.Select(login => login.LoginProvider).ToList(),
             },
             invitation,
+            sessions,
             personalAccessTokens = tokens
                 .Select(token => new { token.Name, prefix = token.DisplayPrefix, token.Scopes, token.CreatedAtUtc, token.ExpiresAtUtc, token.LastUsedAtUtc, token.RevokedAtUtc })
                 .ToList(),
