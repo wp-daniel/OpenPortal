@@ -1,4 +1,12 @@
 using System.Net;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OpenPortal.Audit.Domain;
+using OpenPortal.Audit.Infrastructure.Persistence;
+using OpenPortal.Identity.Application.Auditing;
+using OpenPortal.SharedKernel.Auditing;
+using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Authorization;
 
 namespace OpenPortal.Tests.Integration;
@@ -60,6 +68,36 @@ public sealed class StatisticsTests(OpenPortalFactory factory) : IClassFixture<O
     }
 
     [Fact]
+    public async Task Both_occurrences_of_a_repeated_midnight_hour_count_toward_the_same_day()
+    {
+        await using var isolated = new OpenPortalFactory();
+        var clock = new FixedClock(new DateTimeOffset(2025, 11, 2, 12, 0, 0, TimeSpan.Zero));
+        await using var host = isolated.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IClock>(clock))));
+        using var admin = (await Scenario.AdminAsync(isolated, host)).Client;
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AuditDbContext>();
+            // In Havana, 03:30 UTC was on November 1 and both 04:30 and 05:30 were 00:30 on November 2.
+            foreach (var hour in new[] { 3, 4, 5 })
+            {
+                db.Entries.Add(AuditEntry.Record(Guid.NewGuid(), new DateTimeOffset(2025, 11, 2, hour, 30, 0, TimeSpan.Zero),
+                    IdentityAuditActions.SignIn, AuditOutcome.Failure, null, null, null, AuditOrigin.None));
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var activity = (await Scenario.GetJsonAsync(admin, "/api/admin/statistics?days=1&timeZone=America/Havana")).GetProperty("activity");
+        activity.GetProperty("current").GetProperty("failedSignIns").GetInt32().ShouldBe(2);
+        activity.GetProperty("previous").GetProperty("failedSignIns").GetInt32().ShouldBe(1);
+        var today = activity.GetProperty("days").EnumerateArray().Single();
+        today.GetProperty("date").GetString().ShouldBe("2025-11-02");
+        today.GetProperty("failedSignIns").GetInt32().ShouldBe(2);
+    }
+
+    [Fact]
     public async Task The_statistics_need_the_statistics_page()
     {
         var (admin, _) = await Scenario.AdminAsync(factory);
@@ -80,5 +118,10 @@ public sealed class StatisticsTests(OpenPortalFactory factory) : IClassFixture<O
 
         using var tooLong = await client.GetAsync("/api/admin/statistics?days=365");
         tooLong.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : IClock
+    {
+        public DateTimeOffset UtcNow { get; } = now;
     }
 }
