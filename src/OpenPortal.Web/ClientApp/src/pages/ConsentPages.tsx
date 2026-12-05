@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { useSession } from '@/hooks/useSession'
+import { notify } from '@/hooks/useToast'
 import { useI18n } from '@/i18n/useI18n'
 import { postForm } from '@/lib/formPost'
 import { serverReturnUrl } from '@/lib/returnUrl'
@@ -59,7 +60,12 @@ export function ConsentPage() {
     setBusy(true)
     const fields = new URLSearchParams(request)
     fields.set('consent', consent)
-    await postForm('/connect/authorize', fields)
+    try {
+      await postForm('/connect/authorize', fields)
+    } catch (error) {
+      setBusy(false)
+      notify.fromError(error)
+    }
   }
 
   if (!request) {
@@ -136,7 +142,12 @@ export function DevicePage() {
     setBusy(true)
     const fields: Record<string, string> = { user_code: userCode, decision }
     if (organization) fields.organization = organization
-    await postForm('/connect/verify', fields)
+    try {
+      await postForm('/connect/verify', fields)
+    } catch (error) {
+      setBusy(false)
+      notify.fromError(error)
+    }
   }
 
   const title = (

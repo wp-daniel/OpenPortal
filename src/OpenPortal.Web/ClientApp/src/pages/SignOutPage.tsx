@@ -5,6 +5,7 @@ import { postForm } from '@/lib/formPost'
 import { Section } from '@/components/Section'
 import { Button } from '@/components/ui/button'
 import { useSession } from '@/hooks/useSession'
+import { notify } from '@/hooks/useToast'
 import { useI18n } from '@/i18n/useI18n'
 
 const CARD = 'bg-card/80 shadow-lg backdrop-blur'
@@ -27,7 +28,12 @@ export function SignOutPage() {
     const fields = new URLSearchParams(location.search)
     fields.set('confirm', 'true')
 
-    await postForm('/connect/endsession', fields)
+    try {
+      await postForm('/connect/endsession', fields)
+    } catch (error) {
+      setBusy(false)
+      notify.fromError(error)
+    }
   }
 
   return (
