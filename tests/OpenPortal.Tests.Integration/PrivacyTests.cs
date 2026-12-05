@@ -25,7 +25,20 @@ public sealed class PrivacyTests(OpenPortalFactory factory) : IClassFixture<Open
         var (admin, _) = await Scenario.AdminAsync(factory);
         var user = await factory.CreateUserAsync(Scenario.UniqueEmail("owner"), Scenario.Password);
         await Scenario.CreateGroupAsync(admin, user.Id);
+
+        using (var history = await Scenario.ClientAsync(factory))
+        {
+            history.Http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:131.0) Gecko/20100101 Firefox/131.0");
+            using var signIn = await history.SignInAsync(user.Email, user.Password);
+            signIn.StatusCode.ShouldBe(HttpStatusCode.OK);
+            await history.RefreshAntiforgeryTokenAsync();
+            using var signOut = await history.PostAsync("/api/auth/logout");
+            signOut.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
         using var client = await Scenario.SignedInAsync(factory, user);
+        using var preferences = await client.PutAsync("/api/notifications/preferences", new { email = "daily" });
+        preferences.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using (var wrong = await client.PostAsync("/api/account/data-export", new { password = "not-the-password" }))
         {
@@ -50,6 +63,18 @@ public sealed class PrivacyTests(OpenPortalFactory factory) : IClassFixture<Open
         sections.GetProperty("account").GetProperty("profile").GetProperty("email").GetString().ShouldBe(user.Email);
         sections.GetProperty("access").GetProperty("groups").GetArrayLength().ShouldBe(1);
         sections.GetProperty("notifications").GetArrayLength().ShouldBeGreaterThan(0);
+        sections.GetProperty("notificationPreferences").GetProperty("email").GetString().ShouldBe("daily");
+        var sessions = sections.GetProperty("account").GetProperty("sessions").EnumerateArray().ToArray();
+        sessions.Length.ShouldBe(2);
+        var ended = sessions.Single(session => session.GetProperty("endedAtUtc").ValueKind == JsonValueKind.String);
+        ended.GetProperty("device").GetString()!.ShouldContain("Firefox");
+        ended.GetProperty("device").GetString()!.ShouldContain("Windows");
+        ended.GetProperty("lastSeenAtUtc").GetDateTimeOffset().ShouldBeGreaterThanOrEqualTo(ended.GetProperty("createdAtUtc").GetDateTimeOffset());
+        foreach (var session in sessions)
+        {
+            session.TryGetProperty("id", out _).ShouldBeFalse();
+            session.TryGetProperty("ticket", out _).ShouldBeFalse();
+        }
         sections.GetProperty("activity").EnumerateArray()
             .Select(entry => entry.GetProperty("action").GetString())
             .ShouldContain("auth.sign_in");

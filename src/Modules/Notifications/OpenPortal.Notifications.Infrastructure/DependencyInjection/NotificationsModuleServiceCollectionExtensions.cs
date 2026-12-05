@@ -53,6 +53,7 @@ public static class NotificationsModuleServiceCollectionExtensions
         services.AddScoped<INotificationMaintenance, NotificationMaintenanceService>();
         services.AddScoped<IAnnouncementService, AnnouncementService>();
         services.AddScoped<IPersonalDataSource, NotificationPersonalData>();
+        services.AddScoped<IPersonalDataSource, NotificationPreferencesPersonalData>();
 
         services.AddSingleton<NotificationRetentionService>();
         services.AddHostedService(provider => provider.GetRequiredService<NotificationRetentionService>());
