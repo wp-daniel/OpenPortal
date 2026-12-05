@@ -1951,6 +1951,7 @@
   <data name="sessions.noneTitle" xml:space="preserve"><value>Aucune session ouverte</value></data>
   <data name="sessions.noneDescription" xml:space="preserve"><value>Le compte n'a aucune session ouverte pour le moment.</value></data>
   <data name="idle.title" xml:space="preserve"><value>Toujours là ?</value></data>
+  <data name="idle.checking" xml:space="preserve"><value>Vérification de l’état de votre session…</value></data>
   <data name="idle.description" xml:space="preserve"><value>Par sécurité, vous serez déconnecté dans {time}, faute d'activité depuis un moment.</value></data>
   <data name="idle.stay" xml:space="preserve"><value>Rester connecté</value></data>
   <data name="idle.signedOut" xml:space="preserve"><value>Vous avez été déconnecté après une période d'inactivité.</value></data>

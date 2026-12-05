@@ -158,6 +158,15 @@ public sealed class SessionTests : IClassFixture<OpenPortalFactory>
             await SetLastSeenAsync(id, TimeSpan.FromMinutes(3));
             (await browser.GetAsync("/api/notifications/count")).StatusCode.ShouldBe(HttpStatusCode.OK);
             (await LastSeenAsync(id)).ShouldBeLessThan(DateTimeOffset.UtcNow.AddMinutes(-2));
+
+            using (var probe = new HttpRequestMessage(HttpMethod.Get, "/api/auth/session"))
+            {
+                probe.Headers.Add("X-Background-Request", "1");
+                using var checkedSession = await browser.Http.SendAsync(probe);
+                (await Scenario.JsonAsync(checkedSession, HttpStatusCode.OK)).GetProperty("isAuthenticated").GetBoolean().ShouldBeTrue();
+                (await LastSeenAsync(id)).ShouldBeLessThan(DateTimeOffset.UtcNow.AddMinutes(-2));
+            }
+
             (await browser.GetAsync("/api/account/profile")).StatusCode.ShouldBe(HttpStatusCode.OK);
             (await LastSeenAsync(id)).ShouldBeGreaterThan(DateTimeOffset.UtcNow.AddMinutes(-1));
 

@@ -1,4 +1,4 @@
-import { api, invalidateAntiforgeryToken } from './client'
+import { api, invalidateAntiforgeryToken, request } from './client'
 import type {
   AccountDeletion,
   AccountExternalLogins,
@@ -27,6 +27,7 @@ export const PASSKEYS_KEY = ['account-passkeys'] as const
 
 export const authApi = {
   session: (signal?: AbortSignal) => api.get<Session>('/api/auth/session', signal),
+  checkSession: (signal?: AbortSignal) => request<Session>('/api/auth/session', { signal, background: true }),
 
   /**
    * Signing in changes the identity the antiforgery token is bound to, so the cached token is discarded on

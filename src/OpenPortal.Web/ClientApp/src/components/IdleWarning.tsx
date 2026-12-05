@@ -3,6 +3,7 @@ import { Clock } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { authApi } from '@/api/auth'
+import { invalidateAntiforgeryToken } from '@/api/client'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,10 +23,10 @@ const ACTIVITY_KEY = 'openportal-activity'
 
 const MINUTE = 60_000
 
-/** The server records activity at most once a minute, so the client counts from its last ping and ends a minute early. */
+/** The server records activity at most once a minute. */
 const PING_INTERVAL = MINUTE
-const SAFETY_MARGIN = MINUTE
 const WARNING_AHEAD = 2 * MINUTE
+const SESSION_CHECK_INTERVAL = 5_000
 
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
@@ -66,6 +67,9 @@ export function IdleWarning() {
     }
 
     lastPing.current = Math.max(Date.now(), readShared())
+    const controller = new AbortController()
+    let checking = false
+    let nextCheckAt = 0
 
     const ping = (force: boolean) => {
       const now = Date.now()
@@ -89,19 +93,39 @@ export function IdleWarning() {
       }
     }
 
-    const tick = window.setInterval(() => {
-      const deadline = Math.max(lastPing.current, readShared()) + idleMinutes * MINUTE - SAFETY_MARGIN
-      const left = deadline - Date.now()
+    const checkSession = async () => {
+      checking = true
+      try {
+        const current = await authApi.checkSession(controller.signal)
+        if (controller.signal.aborted || current.isAuthenticated) return
 
-      if (left <= 0) {
         window.clearInterval(tick)
         warning.current = false
         setRemaining(null)
+        invalidateAntiforgeryToken()
         queryClient.clear()
+        queryClient.setQueryData(SESSION_QUERY_KEY, current)
         notify.info(t('idle.signedOut'))
         void navigate('/sign-in', { replace: true })
-        void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
+      } catch {
+        // A temporary request failure leaves the countdown in its checking state until the next probe.
+      } finally {
+        checking = false
+      }
+    }
 
+    const tick = window.setInterval(() => {
+      const now = Date.now()
+      const deadline = Math.max(lastPing.current, readShared()) + idleMinutes * MINUTE
+      const left = deadline - now
+
+      if (left <= 0) {
+        warning.current = true
+        setRemaining(0)
+        if (!checking && now >= nextCheckAt) {
+          nextCheckAt = now + SESSION_CHECK_INTERVAL
+          void checkSession()
+        }
         return
       }
 
@@ -113,6 +137,7 @@ export function IdleWarning() {
     window.addEventListener('storage', onStorage)
 
     return () => {
+      controller.abort()
       window.clearInterval(tick)
       for (const name of ACTIVITY_EVENTS) window.removeEventListener(name, onActivity)
       window.removeEventListener('storage', onStorage)
@@ -150,7 +175,7 @@ export function IdleWarning() {
             <Clock className="size-5" />
             {t('idle.title')}
           </AlertDialogTitle>
-          <AlertDialogDescription>{t('idle.description', { time: clock })}</AlertDialogDescription>
+          <AlertDialogDescription>{remaining === 0 ? t('idle.checking') : t('idle.description', { time: clock })}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => void signOut()}>{t('nav.signOut')}</AlertDialogCancel>
