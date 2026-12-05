@@ -1951,6 +1951,7 @@
   <data name="sessions.noneTitle" xml:space="preserve"><value>Not signed in anywhere</value></data>
   <data name="sessions.noneDescription" xml:space="preserve"><value>The account has no open session right now.</value></data>
   <data name="idle.title" xml:space="preserve"><value>Still there?</value></data>
+  <data name="idle.checking" xml:space="preserve"><value>Checking whether your session is still active…</value></data>
   <data name="idle.description" xml:space="preserve"><value>For your security you will be signed out in {time} because nothing happened for a while.</value></data>
   <data name="idle.stay" xml:space="preserve"><value>Stay signed in</value></data>
   <data name="idle.signedOut" xml:space="preserve"><value>You were signed out after a period of inactivity.</value></data>

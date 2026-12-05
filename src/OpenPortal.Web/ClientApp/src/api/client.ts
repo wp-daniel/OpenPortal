@@ -146,6 +146,8 @@ export interface RequestOptions {
   readonly method?: Method
   readonly body?: unknown
   readonly signal?: AbortSignal
+  /** Marks a background check that should leave the session's last activity time alone. */
+  readonly background?: boolean
   /** 'file' reads the body as a {@link DownloadedFile} (an export) instead of JSON. */
   readonly responseType?: 'json' | 'file' | 'slice'
 }
@@ -205,6 +207,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   if (options.body !== undefined && !isForm) {
     headers['Content-Type'] = 'application/json'
+  }
+
+  if (options.background) {
+    headers['X-Background-Request'] = '1'
   }
 
   if (!safeMethods.has(method)) {
