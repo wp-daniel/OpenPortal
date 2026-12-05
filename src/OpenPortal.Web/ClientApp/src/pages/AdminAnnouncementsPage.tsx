@@ -318,14 +318,15 @@ function AnnouncementForm({
       .filter(([, text]) => text.title.trim() !== '')
       .map(([language, text]) => ({ language, title: text.title.trim(), body: text.body.trim() || null }))
 
-    const startsAtUtc = fromLocalInput(startsAt)
-    const endsAtUtc = fromLocalInput(endsAt)
+    const startsAtUtc = fromLocalInput(startsAt, announcement?.startsAtUtc)
+    const endsAtUtc = fromLocalInput(endsAt, announcement?.endsAtUtc)
+    const windowChanged = startsAtUtc !== (announcement?.startsAtUtc ?? null) || endsAtUtc !== (announcement?.endsAtUtc ?? null)
 
     const next: typeof errors = {}
     if (filled.length === 0) {
       next.texts = t('announcements.form.textRequired')
     }
-    if (startsAtUtc && endsAtUtc && endsAtUtc <= startsAtUtc) {
+    if (windowChanged && startsAtUtc && endsAtUtc && Date.parse(endsAtUtc) <= Date.parse(startsAtUtc)) {
       next.window = t('announcements.form.windowInvalid')
     }
 
