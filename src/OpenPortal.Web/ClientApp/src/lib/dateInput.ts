@@ -12,10 +12,14 @@ export function toLocalInput(iso: string | null | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
-/** The input's value as a UTC ISO instant, or null when empty or not a date. */
-export function fromLocalInput(value: string): string | null {
+/** Converts the input while preserving an original instant that still matches the displayed wall-clock time. */
+export function fromLocalInput(value: string, original?: string | null): string | null {
   if (!value) {
     return null
+  }
+
+  if (original && value === toLocalInput(original)) {
+    return original
   }
 
   const date = new Date(value)

@@ -42,6 +42,8 @@ export default defineConfig({
       BootstrapAdmin__Enabled: 'true',
       BootstrapAdmin__Email: 'browser-admin@example.test',
       BootstrapAdmin__Password: 'Portal-Browser-9',
+      // The browser contexts share the loopback address while testing independent flows.
+      RateLimiting__SignIn__PermitLimit: '30',
     },
   },
 })
