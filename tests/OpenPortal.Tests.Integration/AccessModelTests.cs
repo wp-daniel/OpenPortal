@@ -96,6 +96,43 @@ public sealed class AccessModelTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task Dates_with_offsets_are_saved_as_utc_for_access_expiries_and_review_deadlines()
+    {
+        var (admin, _) = await Scenario.AdminAsync(_factory);
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("offset-expiry"), Scenario.Password);
+        var groupId = await Scenario.CreateGroupAsync(admin);
+        var (applicationId, _, _) = await Scenario.CreateApplicationAsync(admin);
+        var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(1), TimeSpan.Zero);
+        var expiresAtUtc = expiry.ToOffset(TimeSpan.FromMinutes(330));
+        var dueAtUtc = expiry.AddDays(1).ToOffset(TimeSpan.FromMinutes(-210));
+
+        using var member = await admin.PutAsync($"/api/admin/groups/{groupId}/members/{user.Id}", new { expiresAtUtc });
+        member.StatusCode.ShouldBe(HttpStatusCode.OK, await member.Content.ReadAsStringAsync());
+
+        foreach (var target in new[] { $"users/{user.Id}", $"groups/{groupId}" })
+        {
+            using var grant = await admin.PutAsync($"/api/admin/access/applications/{applicationId}/{target}", new { expiresAtUtc });
+            grant.StatusCode.ShouldBe(HttpStatusCode.NoContent, await grant.Content.ReadAsStringAsync());
+        }
+
+        using var started = await admin.PostAsync("/api/admin/access-reviews", new { applicationId, name = "Offset review", dueAtUtc });
+        var review = await Scenario.JsonAsync(started, HttpStatusCode.OK);
+        var deadline = review.GetProperty("review").GetProperty("dueAtUtc").GetDateTimeOffset();
+        deadline.EqualsExact(dueAtUtc.ToUniversalTime()).ShouldBeTrue();
+
+        await using var scope = _factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+        var membership = await db.GroupMembers.SingleAsync(entry => entry.UserId == user.Id && entry.GroupId == groupId);
+        var userGrant = await db.UserGrants.SingleAsync(entry => entry.UserId == user.Id && entry.ApplicationId == applicationId);
+        var groupGrant = await db.GroupGrants.SingleAsync(entry => entry.GroupId == groupId && entry.ApplicationId == applicationId);
+        foreach (var saved in new[] { membership.ExpiresAtUtc, userGrant.ExpiresAtUtc, groupGrant.ExpiresAtUtc })
+        {
+            saved.ShouldNotBeNull();
+            saved.Value.EqualsExact(expiry).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
     public async Task A_completed_review_removes_what_reviewers_revoked()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory);

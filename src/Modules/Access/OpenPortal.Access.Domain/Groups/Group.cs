@@ -173,7 +173,7 @@ public sealed class GroupMember
             return false;
         }
 
-        ExpiresAtUtc = expiresAtUtc;
+        ExpiresAtUtc = expiresAtUtc?.ToUniversalTime();
         return true;
     }
 }
