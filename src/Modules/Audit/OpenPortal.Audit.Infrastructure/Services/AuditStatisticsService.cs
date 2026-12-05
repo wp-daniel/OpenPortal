@@ -179,7 +179,9 @@ internal sealed class AuditStatisticsService : IAuditStatisticsService
             local = local.AddHours(1);
         }
 
-        return new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUniversalTime();
+        // The larger offset gives the first occurrence when local midnight repeats.
+        var offset = zone.IsAmbiguousTime(local) ? zone.GetAmbiguousTimeOffsets(local).Max() : zone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
     }
 
     private static TimeZoneInfo FindTimeZone(string? id) =>
