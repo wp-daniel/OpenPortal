@@ -59,17 +59,13 @@ internal static class OutboxMetrics
 internal sealed class Outbox : IOutbox
 {
     private readonly IServiceScopeFactory _scopes;
-    private readonly OutboxSignal _signal;
     private readonly OutboxProcessor _processor;
-    private readonly IOptions<OutboxOptions> _options;
     private readonly IClock _clock;
 
-    public Outbox(IServiceScopeFactory scopes, OutboxSignal signal, OutboxProcessor processor, IOptions<OutboxOptions> options, IClock clock)
+    public Outbox(IServiceScopeFactory scopes, OutboxProcessor processor, IClock clock)
     {
         _scopes = scopes;
-        _signal = signal;
         _processor = processor;
-        _options = options;
         _clock = clock;
     }
 
@@ -122,13 +118,35 @@ internal sealed class Outbox : IOutbox
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        await DispatchQueuedAsync(rows, cancellationToken).ConfigureAwait(false);
+        await _processor.DispatchQueuedAsync(rows, cancellationToken).ConfigureAwait(false);
     }
 
     internal static OutboxMessage CreateMessage(OutboxMessageDraft draft, DateTimeOffset now)
     {
         var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
         return created.IsSuccess ? created.Value : throw new ArgumentException(created.Error.Description, nameof(draft));
+    }
+}
+
+/// <summary>
+/// Claims due messages with a lease and hands each to the handler of its type. Safe to run on several instances at
+/// once: a claim is a conditional update that only one of them can win.
+/// </summary>
+internal sealed partial class OutboxProcessor
+{
+    private readonly IServiceScopeFactory _scopes;
+    private readonly OutboxSignal _signal;
+    private readonly IOptions<OutboxOptions> _options;
+    private readonly IClock _clock;
+    private readonly ILogger<OutboxProcessor> _logger;
+
+    public OutboxProcessor(IServiceScopeFactory scopes, OutboxSignal signal, IOptions<OutboxOptions> options, IClock clock, ILogger<OutboxProcessor> logger)
+    {
+        _scopes = scopes;
+        _signal = signal;
+        _options = options;
+        _clock = clock;
+        _logger = logger;
     }
 
     /// <summary>Wakes the dispatcher after the messages have been committed.</summary>
@@ -143,33 +161,13 @@ internal sealed class Outbox : IOutbox
         {
             foreach (var row in rows)
             {
-                await _processor.ProcessAsync(row.Id, cancellationToken).ConfigureAwait(false);
+                await ProcessAsync(row.Id, cancellationToken).ConfigureAwait(false);
             }
 
             return;
         }
 
         _signal.Notify();
-    }
-}
-
-/// <summary>
-/// Claims due messages with a lease and hands each to the handler of its type. Safe to run on several instances at
-/// once: a claim is a conditional update that only one of them can win.
-/// </summary>
-internal sealed partial class OutboxProcessor
-{
-    private readonly IServiceScopeFactory _scopes;
-    private readonly IOptions<OutboxOptions> _options;
-    private readonly IClock _clock;
-    private readonly ILogger<OutboxProcessor> _logger;
-
-    public OutboxProcessor(IServiceScopeFactory scopes, IOptions<OutboxOptions> options, IClock clock, ILogger<OutboxProcessor> logger)
-    {
-        _scopes = scopes;
-        _options = options;
-        _clock = clock;
-        _logger = logger;
     }
 
     /// <summary>Delivers what is due now, one batch, and returns how many messages it attempted.</summary>

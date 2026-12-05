@@ -181,7 +181,7 @@ internal sealed partial class NotificationDigestService : BackgroundService
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
         var mailer = scope.ServiceProvider.GetRequiredService<INotificationMailer>();
-        var outbox = scope.ServiceProvider.GetRequiredService<Outbox>();
+        var processor = scope.ServiceProvider.GetRequiredService<OutboxProcessor>();
 
         if (!await mailer.CanSendAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -243,7 +243,7 @@ internal sealed partial class NotificationDigestService : BackgroundService
                 await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
             }
 
-            await outbox.DispatchQueuedAsync([message], cancellationToken).ConfigureAwait(false);
+            await processor.DispatchQueuedAsync([message], cancellationToken).ConfigureAwait(false);
             sent++;
         }
 
