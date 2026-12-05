@@ -103,7 +103,7 @@ public sealed class AccessReview
             RevokeUndecided = revokeUndecided,
             CreatedById = createdById,
             CreatedAtUtc = now,
-            DueAtUtc = dueAtUtc,
+            DueAtUtc = dueAtUtc?.ToUniversalTime(),
         };
 
         foreach (var seed in items)

@@ -47,7 +47,7 @@ public sealed class ApplicationUserGrant
             return false;
         }
 
-        ExpiresAtUtc = expiresAtUtc;
+        ExpiresAtUtc = expiresAtUtc?.ToUniversalTime();
         ExpiryReminderSentAtUtc = null;
         return true;
     }
@@ -111,7 +111,7 @@ public sealed class ApplicationGroupGrant
             return false;
         }
 
-        ExpiresAtUtc = expiresAtUtc;
+        ExpiresAtUtc = expiresAtUtc?.ToUniversalTime();
         return true;
     }
 
