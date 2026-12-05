@@ -59,17 +59,13 @@ internal static class OutboxMetrics
 internal sealed class Outbox : IOutbox
 {
     private readonly IServiceScopeFactory _scopes;
-    private readonly OutboxSignal _signal;
     private readonly OutboxProcessor _processor;
-    private readonly IOptions<OutboxOptions> _options;
     private readonly IClock _clock;
 
-    public Outbox(IServiceScopeFactory scopes, OutboxSignal signal, OutboxProcessor processor, IOptions<OutboxOptions> options, IClock clock)
+    public Outbox(IServiceScopeFactory scopes, OutboxProcessor processor, IClock clock)
     {
         _scopes = scopes;
-        _signal = signal;
         _processor = processor;
-        _options = options;
         _clock = clock;
     }
 
@@ -100,14 +96,7 @@ internal sealed class Outbox : IOutbox
                 continue;
             }
 
-            var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
-            if (created.IsFailure)
-            {
-                // A caller bug, not a delivery problem: fail loudly in development and tests.
-                throw new ArgumentException(created.Error.Description, nameof(messages));
-            }
-
-            rows.Add(created.Value);
+            rows.Add(CreateMessage(draft, now));
         }
 
         await using (var scope = _scopes.CreateAsyncScope())
@@ -129,22 +118,13 @@ internal sealed class Outbox : IOutbox
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        foreach (var row in rows)
-        {
-            OutboxMetrics.Enqueued.Add(1, new KeyValuePair<string, object?>("type", row.Type));
-        }
+        await _processor.DispatchQueuedAsync(rows, cancellationToken).ConfigureAwait(false);
+    }
 
-        if (_options.Value.DispatchInline)
-        {
-            foreach (var row in rows)
-            {
-                await _processor.ProcessAsync(row.Id, cancellationToken).ConfigureAwait(false);
-            }
-
-            return;
-        }
-
-        _signal.Notify();
+    internal static OutboxMessage CreateMessage(OutboxMessageDraft draft, DateTimeOffset now)
+    {
+        var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
+        return created.IsSuccess ? created.Value : throw new ArgumentException(created.Error.Description, nameof(draft));
     }
 }
 
@@ -155,16 +135,39 @@ internal sealed class Outbox : IOutbox
 internal sealed partial class OutboxProcessor
 {
     private readonly IServiceScopeFactory _scopes;
+    private readonly OutboxSignal _signal;
     private readonly IOptions<OutboxOptions> _options;
     private readonly IClock _clock;
     private readonly ILogger<OutboxProcessor> _logger;
 
-    public OutboxProcessor(IServiceScopeFactory scopes, IOptions<OutboxOptions> options, IClock clock, ILogger<OutboxProcessor> logger)
+    public OutboxProcessor(IServiceScopeFactory scopes, OutboxSignal signal, IOptions<OutboxOptions> options, IClock clock, ILogger<OutboxProcessor> logger)
     {
         _scopes = scopes;
+        _signal = signal;
         _options = options;
         _clock = clock;
         _logger = logger;
+    }
+
+    /// <summary>Wakes the dispatcher after the messages have been committed.</summary>
+    internal async Task DispatchQueuedAsync(IReadOnlyCollection<OutboxMessage> rows, CancellationToken cancellationToken)
+    {
+        foreach (var row in rows)
+        {
+            OutboxMetrics.Enqueued.Add(1, new KeyValuePair<string, object?>("type", row.Type));
+        }
+
+        if (_options.Value.DispatchInline)
+        {
+            foreach (var row in rows)
+            {
+                await ProcessAsync(row.Id, cancellationToken).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        _signal.Notify();
     }
 
     /// <summary>Delivers what is due now, one batch, and returns how many messages it attempted.</summary>

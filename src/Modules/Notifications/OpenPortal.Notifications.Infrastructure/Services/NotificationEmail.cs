@@ -10,6 +10,7 @@ using OpenPortal.Notifications.Application.Contracts;
 using OpenPortal.Notifications.Domain;
 using OpenPortal.Notifications.Infrastructure.Configuration;
 using OpenPortal.Notifications.Infrastructure.Persistence;
+using OpenPortal.SharedKernel.Messaging;
 using OpenPortal.SharedKernel.Results;
 using OpenPortal.SharedKernel.Time;
 
@@ -86,12 +87,14 @@ internal sealed partial class NotificationEmailer
 {
     private readonly NotificationsDbContext _db;
     private readonly INotificationMailer _mailer;
+    private readonly IOutbox _outbox;
     private readonly ILogger<NotificationEmailer> _logger;
 
-    public NotificationEmailer(NotificationsDbContext db, INotificationMailer mailer, ILogger<NotificationEmailer> logger)
+    public NotificationEmailer(NotificationsDbContext db, INotificationMailer mailer, IOutbox outbox, ILogger<NotificationEmailer> logger)
     {
         _db = db;
         _mailer = mailer;
+        _outbox = outbox;
         _logger = logger;
     }
 
@@ -122,7 +125,11 @@ internal sealed partial class NotificationEmailer
 
             try
             {
-                await _mailer.SendAsync(recipient, [item], digest: false, cancellationToken).ConfigureAwait(false);
+                var draft = await _mailer.CreateDraftAsync(recipient, [item], digest: false, cancellationToken).ConfigureAwait(false);
+                if (draft is not null)
+                {
+                    await _outbox.EnqueueAsync(draft, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -136,9 +143,8 @@ internal sealed partial class NotificationEmailer
 }
 
 /// <summary>
-/// Sends the daily digest: for everyone who chose it, one email with the notifications that arrived since the last
-/// one and are still unread. Several instances may run it: a digest is claimed by moving its date first, so only one
-/// instance sends it.
+/// Queues a daily digest of unread notifications. Only one instance can advance the checkpoint and enqueue the
+/// corresponding email, and both writes commit together.
 /// </summary>
 internal sealed partial class NotificationDigestService : BackgroundService
 {
@@ -175,6 +181,7 @@ internal sealed partial class NotificationDigestService : BackgroundService
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
         var mailer = scope.ServiceProvider.GetRequiredService<INotificationMailer>();
+        var processor = scope.ServiceProvider.GetRequiredService<OutboxProcessor>();
 
         if (!await mailer.CanSendAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -186,26 +193,17 @@ internal sealed partial class NotificationDigestService : BackgroundService
 
         var candidates = await db.NotificationPreferences.AsNoTracking()
             .Where(row => row.Email == EmailDelivery.DailyDigest && (row.LastDigestAtUtc == null || row.LastDigestAtUtc <= due))
-            .Select(row => new { row.UserId, row.LastDigestAtUtc })
+            .Select(row => new { row.UserId, row.LastDigestAtUtc, row.UpdatedAtUtc })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         var sent = 0;
         foreach (var candidate in candidates)
         {
-            // Claim it: an instance that moved the date first sends it; the others find nothing to update.
-            var claimed = await db.NotificationPreferences
-                .Where(row => row.UserId == candidate.UserId && row.LastDigestAtUtc == candidate.LastDigestAtUtc)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastDigestAtUtc, now), cancellationToken)
-                .ConfigureAwait(false);
-            if (claimed == 0)
-            {
-                continue;
-            }
-
-            var since = candidate.LastDigestAtUtc ?? due;
+            var since = candidate.LastDigestAtUtc ?? candidate.UpdatedAtUtc;
             var unread = await db.Notifications.AsNoTracking()
-                .Where(row => row.RecipientId == candidate.UserId && row.ReadAtUtc == null && row.CreatedAtUtc > since)
+                .Where(row => row.RecipientId == candidate.UserId && row.ReadAtUtc == null
+                    && row.CreatedAtUtc > since && row.CreatedAtUtc <= now)
                 .OrderByDescending(row => row.CreatedAtUtc)
                 .Take(50)
                 .ToListAsync(cancellationToken)
@@ -216,12 +214,36 @@ internal sealed partial class NotificationDigestService : BackgroundService
                 continue;
             }
 
-            await mailer.SendAsync(
+            var draft = await mailer.CreateDraftAsync(
                     candidate.UserId,
                     unread.Select(row => new NotificationMailItem(row.Type, Parameters(row.Parameters), row.Link, row.CreatedAtUtc)).ToList(),
                     digest: true,
                     cancellationToken)
                 .ConfigureAwait(false);
+            if (draft is null)
+            {
+                continue;
+            }
+
+            var message = Outbox.CreateMessage(draft, now);
+            await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var claimed = await db.NotificationPreferences
+                    .Where(row => row.UserId == candidate.UserId && row.Email == EmailDelivery.DailyDigest
+                        && row.LastDigestAtUtc == candidate.LastDigestAtUtc)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastDigestAtUtc, now), cancellationToken)
+                    .ConfigureAwait(false);
+                if (claimed == 0)
+                {
+                    continue;
+                }
+
+                db.OutboxMessages.Add(message);
+                await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            await processor.DispatchQueuedAsync([message], cancellationToken).ConfigureAwait(false);
             sent++;
         }
 

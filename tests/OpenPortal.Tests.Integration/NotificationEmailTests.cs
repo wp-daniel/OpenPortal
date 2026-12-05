@@ -2,8 +2,10 @@ using System.Net;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using OpenPortal.Notifications.Domain;
 using OpenPortal.Notifications.Infrastructure.Persistence;
 using OpenPortal.Web.Email;
 
@@ -105,12 +107,67 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
         _mail.Messages.Count(message => message.To == user.Email && message.Subject == digest.Subject).ShouldBe(1);
     }
 
-    /// <summary>Runs the digest sweep now (the service is internal to the module, so it is reached by reflection).</summary>
-    private Task<int> SendDigestsAsync()
+    [Fact]
+    public async Task A_failed_digest_enqueue_keeps_the_checkpoint_and_retries_the_unread_notifications()
     {
-        var service = _host.Services.GetServices<IHostedService>().Single(candidate => candidate.GetType().Name == "NotificationDigestService");
+        var (admin, _) = await Scenario.AdminAsync(_factory, _host);
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("digest-retry"), Scenario.Password);
+        await ChooseAsync(user, "daily");
+        await JoinOrganizationAsync(admin, user.Id);
+
+        var checkpoint = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-2), TimeSpan.Zero);
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            var preference = await db.NotificationPreferences.SingleAsync(row => row.UserId == user.Id);
+            db.Entry(preference).Property(row => row.LastDigestAtUtc).CurrentValue = checkpoint;
+            await db.SaveChangesAsync();
+        }
+
+        var failOnce = new FailDigestWriteOnce(user.Email);
+        await using var faultyHost = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(_mail);
+            services.ConfigureDbContext<NotificationsDbContext>(options => options.AddInterceptors(failOnce));
+        }));
+
+        await Should.ThrowAsync<DbUpdateException>(() => SendDigestsAsync(faultyHost));
+        await using (var scope = _host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            var stored = await db.NotificationPreferences.SingleAsync(row => row.UserId == user.Id);
+            stored.LastDigestAtUtc.ShouldBe(checkpoint);
+        }
+
+        await Task.WhenAll(SendDigestsAsync(faultyHost), SendDigestsAsync());
+        var digest = _mail.Messages.Single(message => message.To == user.Email && message.Subject.Contains("notification", StringComparison.OrdinalIgnoreCase));
+        digest.TextBody.ShouldContain(JoinedTitle);
+    }
+
+    /// <summary>Runs the digest sweep now (the service is internal to the module, so it is reached by reflection).</summary>
+    private Task<int> SendDigestsAsync(WebApplicationFactory<Program>? host = null)
+    {
+        var service = (host ?? _host).Services.GetServices<IHostedService>().Single(candidate => candidate.GetType().Name == "NotificationDigestService");
 
         return (Task<int>)service.GetType().GetMethod("SendDueAsync")!.Invoke(service, [CancellationToken.None])!;
+    }
+
+    private sealed class FailDigestWriteOnce(string recipient) : SaveChangesInterceptor
+    {
+        private int _failed;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var containsDigest = eventData.Context!.ChangeTracker.Entries<OutboxMessage>().Any(entry => entry.State == EntityState.Added
+                && entry.Entity.Description?.StartsWith(recipient + ":", StringComparison.Ordinal) == true);
+            if (containsDigest && Interlocked.Exchange(ref _failed, 1) == 0)
+            {
+                throw new DbUpdateException("Simulated digest queue write failure.");
+            }
+
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     private async Task ChooseAsync(TestUser user, string email)

@@ -8,14 +8,12 @@ using OpenPortal.Web.Email;
 namespace OpenPortal.Web.Notifications;
 
 /// <summary>
-/// Emails notifications with the same texts the notification center shows (<c>notification.&lt;type&gt;.title</c> and
-/// <c>.body</c>), in the recipient's language, through the delivery queue like every other email. One notification is
-/// one email; the daily digest lists them.
+/// Builds delivery queue drafts with the same texts the notification center shows (<c>notification.&lt;type&gt;.title</c>
+/// and <c>.body</c>), in the recipient's language. A digest lists several notifications in one email.
 /// </summary>
 internal sealed class HostNotificationMailer : INotificationMailer
 {
     private readonly IEmailSender _sender;
-    private readonly IOutbox _outbox;
     private readonly IUserLookupService _users;
     private readonly HostAccountMessaging _messaging;
     private readonly ILanguageCatalog _languages;
@@ -23,7 +21,6 @@ internal sealed class HostNotificationMailer : INotificationMailer
 
     public HostNotificationMailer(
         IEmailSender sender,
-        IOutbox outbox,
         IUserLookupService users,
         HostAccountMessaging messaging,
         ILanguageCatalog languages,
@@ -31,7 +28,6 @@ internal sealed class HostNotificationMailer : INotificationMailer
     {
         _httpContext = httpContext;
         _sender = sender;
-        _outbox = outbox;
         _users = users;
         _messaging = messaging;
         _languages = languages;
@@ -39,14 +35,14 @@ internal sealed class HostNotificationMailer : INotificationMailer
 
     public Task<bool> CanSendAsync(CancellationToken cancellationToken) => _sender.IsConfiguredAsync(cancellationToken);
 
-    public async Task SendAsync(Guid recipientId, IReadOnlyList<NotificationMailItem> items, bool digest, CancellationToken cancellationToken)
+    public async Task<OutboxMessageDraft?> CreateDraftAsync(Guid recipientId, IReadOnlyList<NotificationMailItem> items, bool digest, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(items);
 
         if (items.Count == 0 || await _users.FindAsync(recipientId, cancellationToken).ConfigureAwait(false) is not { IsActive: true } user
             || string.IsNullOrEmpty(user.Email))
         {
-            return;
+            return null;
         }
 
         // The recipient's language; else the request's; else (the daily digest, sent by the portal on its own) the
@@ -93,7 +89,7 @@ internal sealed class HostNotificationMailer : INotificationMailer
                 HostAccountMessaging.PlainText(greeting, body, null, action, link, footer),
                 HostAccountMessaging.Html(subject, greeting, body, null, action, link, footer));
 
-            await _outbox.EnqueueAsync(EmailOutboxHandler.Draft(message), cancellationToken).ConfigureAwait(false);
+            return EmailOutboxHandler.Draft(message);
         }
         finally
         {
