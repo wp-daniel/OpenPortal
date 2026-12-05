@@ -154,8 +154,6 @@ internal sealed class Outbox : IOutbox
 /// </summary>
 internal sealed partial class OutboxProcessor
 {
-    private static readonly string Owner = InstanceName();
-
     private readonly IServiceScopeFactory _scopes;
     private readonly IOptions<OutboxOptions> _options;
     private readonly IClock _clock;
@@ -210,6 +208,7 @@ internal sealed partial class OutboxProcessor
         var options = _options.Value;
         var now = _clock.UtcNow;
         var leaseUntil = now.AddSeconds(Math.Max(10, options.LeaseSeconds));
+        var claimId = Guid.NewGuid().ToString("N");
 
         await using var scope = _scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
@@ -222,7 +221,7 @@ internal sealed partial class OutboxProcessor
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(message => message.LockedUntilUtc, leaseUntil)
-                    .SetProperty(message => message.LockedBy, Owner),
+                    .SetProperty(message => message.LockedBy, claimId),
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -231,12 +230,20 @@ internal sealed partial class OutboxProcessor
             return false;
         }
 
-        var row = await db.OutboxMessages.FirstAsync(message => message.Id == messageId, cancellationToken).ConfigureAwait(false);
+        var currentClaim = db.OutboxMessages.Where(message => message.Id == messageId
+            && message.Status == OutboxMessageStatus.Pending && message.LockedBy == claimId);
+        var row = await currentClaim.AsNoTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (row is null)
+        {
+            return false;
+        }
+
         var handler = scope.ServiceProvider.GetServices<IOutboxHandler>()
             .FirstOrDefault(candidate => string.Equals(candidate.Type, row.Type, StringComparison.Ordinal));
 
         var type = new KeyValuePair<string, object?>("type", row.Type);
         var watch = Stopwatch.StartNew();
+        Exception? deliveryFailure = null;
 
         try
         {
@@ -248,7 +255,6 @@ internal sealed partial class OutboxProcessor
             await handler.HandleAsync(row.Payload, cancellationToken).ConfigureAwait(false);
 
             row.MarkDelivered(_clock.UtcNow);
-            OutboxMetrics.Delivered.Add(1, type);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -257,27 +263,49 @@ internal sealed partial class OutboxProcessor
         }
         catch (Exception exception)
         {
+            deliveryFailure = exception;
             var permanent = exception is OutboxPermanentFailureException;
             row.MarkAttemptFailed(exception.GetBaseException().Message, _clock.UtcNow, Math.Max(1, options.MaxAttempts), permanent);
 
             OutboxMetrics.AttemptsFailed.Add(1, type);
-            if (row.Status == OutboxMessageStatus.Failed)
-            {
-                OutboxMetrics.GaveUp.Add(1, type);
-                LogGaveUp(exception, row.Type, row.Id, row.Attempts);
-            }
-            else
-            {
-                LogAttemptFailed(exception, row.Type, row.Id, row.Attempts, row.AvailableAtUtc);
-            }
         }
         finally
         {
             OutboxMetrics.Duration.Record(watch.Elapsed.TotalMilliseconds, type);
         }
 
-        // The outcome is saved even when the caller gave up waiting: the work was done (or tried).
-        await db.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        // A newer attempt may claim the message while the handler runs. Save only for this claim, even if the caller cancelled.
+        var saved = await currentClaim.ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(message => message.Status, row.Status)
+                    .SetProperty(message => message.Attempts, row.Attempts)
+                    .SetProperty(message => message.AvailableAtUtc, row.AvailableAtUtc)
+                    .SetProperty(message => message.LastAttemptAtUtc, row.LastAttemptAtUtc)
+                    .SetProperty(message => message.DeliveredAtUtc, row.DeliveredAtUtc)
+                    .SetProperty(message => message.LastError, row.LastError)
+                    .SetProperty(message => message.LockedUntilUtc, row.LockedUntilUtc)
+                    .SetProperty(message => message.LockedBy, row.LockedBy),
+                CancellationToken.None)
+            .ConfigureAwait(false);
+
+        if (saved == 0)
+        {
+            return true;
+        }
+
+        if (deliveryFailure is null)
+        {
+            OutboxMetrics.Delivered.Add(1, type);
+        }
+        else if (row.Status == OutboxMessageStatus.Failed)
+        {
+            OutboxMetrics.GaveUp.Add(1, type);
+            LogGaveUp(deliveryFailure, row.Type, row.Id, row.Attempts);
+        }
+        else
+        {
+            LogAttemptFailed(deliveryFailure, row.Type, row.Id, row.Attempts, row.AvailableAtUtc);
+        }
 
         return true;
     }
@@ -311,12 +339,6 @@ internal sealed partial class OutboxProcessor
         }
 
         return deleted;
-    }
-
-    private static string InstanceName()
-    {
-        var name = $"{Environment.MachineName}:{Environment.ProcessId}";
-        return name.Length > OutboxMessage.OwnerMaxLength ? name[..OutboxMessage.OwnerMaxLength] : name;
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Delivery of {Type} message {Id} failed (attempt {Attempts}); next attempt at {NextAttempt}.")]

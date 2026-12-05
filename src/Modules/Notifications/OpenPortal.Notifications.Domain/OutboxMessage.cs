@@ -15,9 +15,8 @@ public enum OutboxMessageStatus
 }
 
 /// <summary>
-/// One message of the delivery queue (see <c>IOutbox</c>). The dispatcher claims it with a lease, so several
-/// instances never deliver the same message at the same time, and reschedules it with a growing delay after a
-/// failure.
+/// One message of the delivery queue (see <c>IOutbox</c>). The dispatcher uses a time-limited lease to coordinate
+/// delivery attempts and reschedules the message with a growing delay after a failure.
 /// </summary>
 public sealed class OutboxMessage
 {
@@ -62,6 +61,7 @@ public sealed class OutboxMessage
     /// <summary>While in the future, an instance is working on the message and the others leave it alone.</summary>
     public DateTimeOffset? LockedUntilUtc { get; private set; }
 
+    /// <summary>Identifies the delivery attempt currently holding the lease.</summary>
     public string? LockedBy { get; private set; }
 
     public DateTimeOffset? LastAttemptAtUtc { get; private set; }
