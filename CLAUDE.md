@@ -22,7 +22,7 @@ cd src/OpenPortal.Web/ClientApp && npm run lint              # oxlint
 cd src/OpenPortal.Web/ClientApp && npm run test:e2e          # Playwright, against a fresh SQLite test instance
 ```
 
-Before running Playwright locally, build the ASP.NET Core project in Debug and run `npm run build` in ClientApp.
+Before running Playwright locally, build `OpenPortal.slnx` in Debug and run `npm run build` in ClientApp.
 Install Chromium with `npx playwright install chromium` or set `OPENPORTAL_BROWSER_EXECUTABLE` to an installed
 Chromium browser. Playwright starts and stops its own host with an isolated database and test credentials.
 Set local credentials for the portal, including `BootstrapAdmin:*`, through `dotnet user-secrets`.
@@ -31,7 +31,7 @@ Add shadcn components with `npx shadcn@latest add <name>` from `ClientApp`. In t
 
 ## Architecture
 
-Modular monolith. `src/Modules/{Identity,Access,Audit,Notifications}` each have Domain / Application / Infrastructure projects; `src/OpenPortal.Web` is the composition root (controllers, middleware, SQLite migrations, `ClientApp`, `Security/`, `Health/`); `src/OpenPortal.Migrations.PostgreSql` holds the PostgreSQL migrations; `OpenPortal.SharedKernel` holds `Result`, `Error`, `IClock`, `TextRules`, `IAuditTrail`, `INotifier`, `IOutbox`, `IJobRegistry`. `src/OpenPortal.Client` is the standalone NuGet package other apps reference; `samples/OpenPortal.SampleApp` uses it.
+Modular monolith. `src/Modules/{Identity,Access,Audit,Notifications}` each have Domain / Application / Infrastructure projects; `src/OpenPortal.Web` is the composition root (controllers, middleware, SQLite migrations, `ClientApp`, `Security/`, `Health/`); `src/OpenPortal.Migrations.PostgreSql` holds the PostgreSQL migrations; `OpenPortal.SharedKernel` holds `Result`, `Error`, `IClock`, `TextRules`, `IAuditTrail`, `INotifier`, `IOutbox`, `IJobRegistry`. `src/OpenPortal.Client` is the standalone NuGet package other apps reference. The OIDC browser tests exercise it through `tests/OpenPortal.Tests.OidcClient`.
 
 Rules enforced by `tests/OpenPortal.Tests.Architecture` (NetArchTest) — a violation fails the build, so respect them:
 - Domain references no EF Core / ASP.NET Core; Application references no EF Core and not its own Infrastructure.

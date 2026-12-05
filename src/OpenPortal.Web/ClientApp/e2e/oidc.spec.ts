@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { admin, change, create, password, signIn, submitSignIn } from './fixtures.js'
 
-const sampleProject = fileURLToPath(new URL('../../../../samples/OpenPortal.SampleApp/', import.meta.url))
+const oidcClientProject = fileURLToPath(new URL('../../../../tests/OpenPortal.Tests.OidcClient/', import.meta.url))
 const clientId = 'oidc-browser'
 const audience = 'urn:sample:browser-api'
 
@@ -151,8 +151,8 @@ async function startSample(
   request: APIRequestContext,
   running: ChildProcess[],
 ) {
-  const child = spawn('dotnet', ['bin/Debug/net10.0/OpenPortal.SampleApp.dll', '--urls', url], {
-    cwd: sampleProject,
+  const child = spawn('dotnet', ['bin/Debug/net10.0/OpenPortal.Tests.OidcClient.dll', '--urls', url], {
+    cwd: oidcClientProject,
     env: {
       ...process.env,
       ASPNETCORE_ENVIRONMENT: 'BrowserTests',

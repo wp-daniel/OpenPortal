@@ -211,7 +211,7 @@ A user without access is stopped at the portal. Withdrawing access revokes the a
 back-channel logout for that application. An app using `OpenPortal.Client` and mapping its back-channel endpoint
 rejects the old cookie on the next request after delivery. A resource server validating JWTs offline can still accept
 a revoked token until its expiry (10 minutes by default). Use online validation where immediate revocation matters.
-[`samples/OpenPortal.SampleApp`](samples/OpenPortal.SampleApp) shows the whole thing; the
+[`tests/OpenPortal.Tests.OidcClient`](tests/OpenPortal.Tests.OidcClient) shows the whole thing; the
 [wiki](https://github.com/wp-daniel/OpenPortal/wiki/Connecting-an-Application) walks through connecting any app.
 
 The application's backend can also call the portal on its own (client credentials, no user): list who can open
@@ -281,7 +281,7 @@ adding migrations.
 | `src/Modules/Notifications` | notifications (in-app and email), announcements, the delivery outbox, SMTP settings |
 | `src/OpenPortal.Migrations.PostgreSql` | the PostgreSQL migrations (SQLite's are in `OpenPortal.Web`) |
 | `src/OpenPortal.Client` | NuGet package an application references to sign in through the portal |
-| `samples/OpenPortal.SampleApp` | a minimal application that uses `OpenPortal.Client` |
+| `tests/OpenPortal.Tests.OidcClient` | a minimal application used by the OIDC browser tests |
 | `src/OpenPortal.Web` | composition root, controllers, OIDC endpoints, middleware, migrations, the client |
 | `tests` | unit, architecture and integration suites |
 | `docs/brand` | logo, symbol and app icon |

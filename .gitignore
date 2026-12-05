@@ -36,10 +36,8 @@ secrets.json
 TestResults/
 *.trx
 
-# Keep the maintained integration example visible even in clones that exclude local samples.
-!/samples/
-/samples/*
-!/samples/OpenPortal.SampleApp/
+# Local samples
+/samples/
 
 # ---------- Frontend ----------
 node_modules/

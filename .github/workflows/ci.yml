@@ -54,7 +54,7 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build ..
-      - run: dotnet build ../../../samples/OpenPortal.SampleApp
+      - run: dotnet build ../../../tests/OpenPortal.Tests.OidcClient
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v7

@@ -1,7 +1,4 @@
 <Solution>
-  <Folder Name="/samples/">
-    <Project Path="samples/OpenPortal.SampleApp/OpenPortal.SampleApp.csproj" />
-  </Folder>
   <Folder Name="/src/">
     <Project Path="src/OpenPortal.Client/OpenPortal.Client.csproj" />
     <Project Path="src/OpenPortal.Migrations.PostgreSql/OpenPortal.Migrations.PostgreSql.csproj" />
@@ -30,6 +27,7 @@
     <Project Path="src/Modules/Identity/OpenPortal.Identity.Infrastructure/OpenPortal.Identity.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/OpenPortal.Tests.OidcClient/OpenPortal.Tests.OidcClient.csproj" />
     <Project Path="tests/OpenPortal.Tests.Architecture/OpenPortal.Tests.Architecture.csproj" />
     <Project Path="tests/OpenPortal.Tests.Integration/OpenPortal.Tests.Integration.csproj" />
     <Project Path="tests/OpenPortal.Tests.Unit/OpenPortal.Tests.Unit.csproj" />

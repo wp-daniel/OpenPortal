@@ -57,9 +57,8 @@ src/
   OpenPortal.Web/                       composition root: controllers, middleware, SQLite migrations, ClientApp, Oidc/,
                                         Security/ (headers, rate limits, proxy), Health/, Auditing/, Authentication/
                                         (external providers, tokens), Operations/ (system status), Organizations/
-samples/
-  OpenPortal.SampleApp/                 minimal application signing in through the portal
 tests/
+  OpenPortal.Tests.OidcClient/         relying party for browser-based OIDC tests
   OpenPortal.Tests.Unit/                domain rules
   OpenPortal.Tests.Architecture/        dependency rules
   OpenPortal.Tests.Integration/         the real host over HTTP
