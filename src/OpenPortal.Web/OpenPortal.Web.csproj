@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RootNamespace>OpenPortal.Web</RootNamespace>
-    <Version Condition="'$(Version)' == ''">1.2.2</Version>
+    <Version Condition="'$(Version)' == ''">1.2.3</Version>
     <UserSecretsId>openportal-web-6f1c1f2e-8b1a-4f2a-9a3d-0c5f7b2d9e44</UserSecretsId>
     <SpaRoot>ClientApp\</SpaRoot>
     <SpaProxyLaunchCommand>npm run dev</SpaProxyLaunchCommand>
@@ -73,7 +73,7 @@
           BeforeTargets="BeforeBuild"
           Condition="'$(SkipClientBuild)' != 'true' AND Exists('$(SpaRoot)package.json')"
           Inputs="@(ClientSource)"
-          Outputs="$(SpaClientStamp)">
+          Outputs="$(SpaClientStamp);wwwroot\index.html">
 
     <Exec Command="npm ci" WorkingDirectory="$(SpaRoot)" Condition="!Exists('$(SpaRoot)node_modules')" />
     <Exec Command="npm run build" WorkingDirectory="$(SpaRoot)" />
@@ -98,6 +98,7 @@
           DestinationFolder="wwwroot\%(RecursiveDir)"
           SkipUnchangedFiles="true" />
 
+    <MakeDir Directories="$(BaseIntermediateOutputPath)" />
     <Touch Files="$(SpaClientStamp)" AlwaysCreate="true" />
   </Target>
 
@@ -106,7 +107,7 @@
       Outside wwwroot: a stamp inside the Vite output would be deleted by the emptyOutDir step Vite runs
       before writing, so the target would never see its own output as up to date.
     -->
-    <SpaClientStamp>$(IntermediateOutputPath)spa-client.stamp</SpaClientStamp>
+    <SpaClientStamp>$(BaseIntermediateOutputPath)spa-client.stamp</SpaClientStamp>
   </PropertyGroup>
 
   <ItemGroup>
