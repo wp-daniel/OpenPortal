@@ -36,7 +36,7 @@ public sealed class NotificationPreference
 
     public EmailDelivery Email { get; private set; }
 
-    /// <summary>When the last daily digest was sent (or the preference was saved): the next covers what came after.</summary>
+    /// <summary>The cutoff of the last queued digest or the date the user enabled digests.</summary>
     public DateTimeOffset? LastDigestAtUtc { get; private set; }
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }

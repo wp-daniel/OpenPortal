@@ -100,14 +100,7 @@ internal sealed class Outbox : IOutbox
                 continue;
             }
 
-            var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
-            if (created.IsFailure)
-            {
-                // A caller bug, not a delivery problem: fail loudly in development and tests.
-                throw new ArgumentException(created.Error.Description, nameof(messages));
-            }
-
-            rows.Add(created.Value);
+            rows.Add(CreateMessage(draft, now));
         }
 
         await using (var scope = _scopes.CreateAsyncScope())
@@ -129,6 +122,18 @@ internal sealed class Outbox : IOutbox
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        await DispatchQueuedAsync(rows, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static OutboxMessage CreateMessage(OutboxMessageDraft draft, DateTimeOffset now)
+    {
+        var created = OutboxMessage.Create(draft.MessageId ?? Guid.NewGuid(), draft.Type, draft.Payload, draft.Description, now);
+        return created.IsSuccess ? created.Value : throw new ArgumentException(created.Error.Description, nameof(draft));
+    }
+
+    /// <summary>Wakes the dispatcher after the messages have been committed.</summary>
+    internal async Task DispatchQueuedAsync(IReadOnlyCollection<OutboxMessage> rows, CancellationToken cancellationToken)
+    {
         foreach (var row in rows)
         {
             OutboxMetrics.Enqueued.Add(1, new KeyValuePair<string, object?>("type", row.Type));

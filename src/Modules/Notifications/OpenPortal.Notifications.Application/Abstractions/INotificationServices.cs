@@ -1,4 +1,5 @@
 using OpenPortal.Notifications.Application.Contracts;
+using OpenPortal.SharedKernel.Messaging;
 using OpenPortal.SharedKernel.Notifications;
 using OpenPortal.SharedKernel.Results;
 
@@ -38,15 +39,15 @@ public interface INotificationPreferenceService
 }
 
 /// <summary>
-/// Emails notifications. Implemented by the host, which knows the recipient's address and language, writes the texts
-/// (the same <c>notification.&lt;type&gt;.*</c> the client shows) and queues the email.
+/// Prepares notification emails. The host resolves the recipient's address and language and writes the same
+/// <c>notification.&lt;type&gt;.*</c> texts the client shows.
 /// </summary>
 public interface INotificationMailer
 {
     Task<bool> CanSendAsync(CancellationToken cancellationToken);
 
-    /// <summary>One notification (<paramref name="digest"/> false), or the day's unread ones in one email.</summary>
-    Task SendAsync(Guid recipientId, IReadOnlyList<NotificationMailItem> items, bool digest, CancellationToken cancellationToken);
+    /// <summary>Prepares an outbox draft for one notification or a digest. Returns null when there is no eligible recipient.</summary>
+    Task<OutboxMessageDraft?> CreateDraftAsync(Guid recipientId, IReadOnlyList<NotificationMailItem> items, bool digest, CancellationToken cancellationToken);
 }
 
 /// <summary>

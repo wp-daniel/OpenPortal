@@ -62,7 +62,8 @@ public static class NotificationsModuleServiceCollectionExtensions
         services.AddOptions<OutboxOptions>().Bind(configuration.GetSection(OutboxOptions.SectionName));
         services.AddSingleton<OutboxSignal>();
         services.AddSingleton<OutboxProcessor>();
-        services.AddSingleton<IOutbox, Outbox>();
+        services.AddSingleton<Outbox>();
+        services.AddSingleton<IOutbox>(provider => provider.GetRequiredService<Outbox>());
         services.AddHostedService<OutboxDispatcher>();
         services.AddScoped<IOutboxAdministration, OutboxAdministration>();
         services.AddScoped<IOutboxMonitor, OutboxMonitor>();
