@@ -17,7 +17,7 @@ public sealed class OperationalJobs(IJobRegistry registry, IJobHistory history, 
             var last = stored?.Last;
             var useLocal = last is null || job.LastStartedAtUtc > last.StartedAtUtc;
             var startedAt = useLocal ? job.LastStartedAtUtc : last?.StartedAtUtc;
-            var overdue = now - (startedAt ?? SystemStatus.StartedAt) > job.Interval * 2;
+            var overdue = now - (startedAt ?? job.RegisteredAtUtc ?? SystemStatus.StartedAt) > job.Interval * 2;
             return new SystemJobDto(
                 job.Name, job.Interval.TotalMinutes, startedAt,
                 useLocal ? job.LastDuration?.TotalMilliseconds : last?.DurationMs,

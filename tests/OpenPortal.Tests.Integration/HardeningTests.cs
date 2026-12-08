@@ -122,7 +122,7 @@ public sealed class HardeningTests(OpenPortalFactory factory) : IClassFixture<Op
         ready.StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var report = await ready.Content.ReadFromJsonAsync<JsonElement>();
-        report.GetProperty("status").GetString().ShouldBe("Healthy");
+        report.GetProperty("status").GetString().ShouldBe("Healthy", report.GetRawText());
         report.GetProperty("checks").EnumerateArray().Select(check => check.GetProperty("name").GetString())
             .ShouldBe(["database-identity", "database-access", "database-audit", "database-notifications", "oidc-certificates", "delivery-queue", "background-jobs"], ignoreOrder: true);
 
