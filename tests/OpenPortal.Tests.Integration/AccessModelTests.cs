@@ -1,11 +1,15 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenPortal.Access.Domain.Grants;
 using OpenPortal.Access.Infrastructure.Persistence;
+using OpenPortal.SharedKernel.Jobs;
+using OpenPortal.SharedKernel.Time;
 
 namespace OpenPortal.Tests.Integration;
 
@@ -129,6 +133,84 @@ public sealed class AccessModelTests : IClassFixture<OpenPortalFactory>
         {
             saved.ShouldNotBeNull();
             saved.Value.EqualsExact(expiry).ShouldBeTrue();
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_expiry_sweep_preserves_a_group_access_renewal_made_after_selection(bool groupGrant)
+    {
+        await using var isolated = new OpenPortalFactory();
+        var (admin, _) = await Scenario.AdminAsync(isolated);
+        using var administrator = admin;
+        var user = await isolated.CreateUserAsync(Scenario.UniqueEmail("renewed-expiry"), Scenario.Password);
+        var group = await Scenario.CreateGroupAsync(admin);
+        var (application, _, _) = await Scenario.CreateApplicationAsync(admin);
+        var path = groupGrant ? $"/api/admin/access/applications/{application}/groups/{group}" : $"/api/admin/groups/{group}/members/{user.Id}";
+        var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(1), TimeSpan.Zero);
+        var extended = expiry.AddDays(2);
+        using (var created = await admin.PutAsync(path, new { expiresAtUtc = expiry }))
+        {
+            created.IsSuccessStatusCode.ShouldBeTrue(await created.Content.ReadAsStringAsync());
+        }
+
+        var pause = new PauseExpirySweep(groupGrant ? "Applications" : "Groups");
+        await using var worker = isolated.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.Replace(ServiceDescriptor.Singleton<IClock>(new ExpiryClock(expiry.AddDays(1))));
+            services.ConfigureDbContext<AccessDbContext>(options => options.AddInterceptors(pause));
+        }));
+
+        var jobs = worker.Services.GetRequiredService<IJobRegistry>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        pause.Arm();
+        var sweep = jobs.RunAsync("access.expiry", timeout.Token);
+        try
+        {
+            await pause.Selected.Task.WaitAsync(timeout.Token);
+            using var renewed = await admin.PutAsync(path, new { expiresAtUtc = extended });
+            renewed.IsSuccessStatusCode.ShouldBeTrue(await renewed.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            pause.Resume.TrySetResult();
+            await sweep;
+        }
+
+        (await sweep).ShouldBe(0);
+        await using var scope = isolated.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+        var savedExpiry = groupGrant
+            ? (await db.GroupGrants.SingleAsync(grant => grant.GroupId == group && grant.ApplicationId == application)).ExpiresAtUtc
+            : (await db.GroupMembers.SingleAsync(member => member.GroupId == group && member.UserId == user.Id)).ExpiresAtUtc;
+        savedExpiry.ShouldBe(extended);
+    }
+
+    private sealed class ExpiryClock(DateTimeOffset utcNow) : IClock
+    {
+        public DateTimeOffset UtcNow { get; } = utcNow;
+    }
+
+    private sealed class PauseExpirySweep(string relatedTable) : DbCommandInterceptor
+    {
+        private int _armed;
+
+        public TaskCompletionSource Selected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains($"FROM \"{relatedTable}\" AS", StringComparison.Ordinal) && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Selected.SetResult();
+                await Resume.Task.WaitAsync(cancellationToken);
+            }
+
+            return result;
         }
     }
 
