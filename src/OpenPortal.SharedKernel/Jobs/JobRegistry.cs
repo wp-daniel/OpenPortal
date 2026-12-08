@@ -31,7 +31,11 @@ public sealed record JobStatus(
     int? LastResult,
     string? LastError,
     int Runs,
-    int Failures);
+    int Failures)
+{
+    /// <summary>When this instance first registered the job.</summary>
+    public DateTimeOffset? RegisteredAtUtc { get; init; }
+}
 
 /// <summary>An in-memory <see cref="IJobRegistry"/>: per instance, and forgotten at restart, like the jobs' own timers.</summary>
 public sealed class JobRegistry : IJobRegistry
@@ -51,7 +55,7 @@ public sealed class JobRegistry : IJobRegistry
 
         _jobs.AddOrUpdate(
             name,
-            _ => new Entry(interval, run),
+            _ => new Entry(interval, run, _clock.UtcNow),
             (_, existing) =>
             {
                 existing.Interval = interval;
@@ -111,16 +115,20 @@ public sealed class JobRegistry : IJobRegistry
                         entry.LastResult,
                         entry.LastError,
                         entry.Runs,
-                        entry.Failures);
+                        entry.Failures)
+                    {
+                        RegisteredAtUtc = entry.RegisteredAtUtc,
+                    };
                 }
             })
             .ToList();
 
-    private sealed class Entry(TimeSpan interval, Func<CancellationToken, Task<int>> run)
+    private sealed class Entry(TimeSpan interval, Func<CancellationToken, Task<int>> run, DateTimeOffset registeredAtUtc)
     {
         public TimeSpan Interval { get; set; } = interval;
 
         public Func<CancellationToken, Task<int>> Run { get; set; } = run;
+        public DateTimeOffset RegisteredAtUtc { get; } = registeredAtUtc;
 
         public DateTimeOffset? LastStartedAtUtc { get; set; }
 

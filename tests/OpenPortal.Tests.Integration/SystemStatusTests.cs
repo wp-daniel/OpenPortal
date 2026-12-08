@@ -1,12 +1,38 @@
 using System.Net;
+using Microsoft.Extensions.DependencyInjection;
 using OpenPortal.Access.Application.Notifications;
+using OpenPortal.Notifications.Application.Abstractions;
+using OpenPortal.SharedKernel.Jobs;
+using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Authorization;
+using OpenPortal.Web.Operations;
 
 namespace OpenPortal.Tests.Integration;
 
 /// <summary>The system page: this instance's checks and background jobs, and running a job now.</summary>
 public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture<OpenPortalFactory>
 {
+    [Fact]
+    public async Task A_newly_registered_job_is_only_overdue_after_its_startup_grace_period()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var clock = new JobClock { UtcNow = DateTimeOffset.UtcNow.AddMinutes(5) };
+        var registry = new JobRegistry(clock);
+        var interval = TimeSpan.FromMinutes(1);
+        registry.Register("test.readiness", interval, _ => Task.FromResult(0));
+        var jobs = new OperationalJobs(registry, scope.ServiceProvider.GetRequiredService<IJobHistory>(), clock);
+
+        var registered = (await jobs.ListAsync(CancellationToken.None)).Single();
+        registered.LastStartedAtUtc.ShouldBeNull();
+        registered.IsOverdue.ShouldBeFalse();
+
+        clock.UtcNow += interval * 2 + TimeSpan.FromSeconds(1);
+        (await jobs.ListAsync(CancellationToken.None)).Single().IsOverdue.ShouldBeTrue();
+
+        await registry.RunAsync("test.readiness", CancellationToken.None);
+        (await jobs.ListAsync(CancellationToken.None)).Single().IsOverdue.ShouldBeFalse();
+    }
+
     [Fact]
     public async Task Administrators_see_the_checks_and_the_background_jobs()
     {
@@ -98,5 +124,10 @@ public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture
         var runs = status.GetProperty("recentJobRuns").EnumerateArray().Where(run =>
             run.GetProperty("name").GetString() == "access.reviews" && run.GetProperty("succeeded").GetBoolean());
         runs.Count().ShouldBeGreaterThanOrEqualTo(2);
+    }
+
+    private sealed class JobClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; }
     }
 }
