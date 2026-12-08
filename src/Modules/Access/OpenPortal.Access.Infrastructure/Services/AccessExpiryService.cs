@@ -100,17 +100,35 @@ internal sealed partial class AccessExpiryService : BackgroundService
             removed++;
         }
 
-        var groupGrants = await db.GroupGrants.Where(grant => grant.ExpiresAtUtc != null && grant.ExpiresAtUtc <= now)
+        var groupGrants = await db.GroupGrants.AsNoTracking().Where(grant => grant.ExpiresAtUtc != null && grant.ExpiresAtUtc <= now)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (var grant in groupGrants)
         {
-            var application = await db.Applications.SingleAsync(candidate => candidate.Id == grant.ApplicationId, cancellationToken).ConfigureAwait(false);
-            var group = await db.Groups.AsNoTracking().SingleAsync(candidate => candidate.Id == grant.GroupId, cancellationToken).ConfigureAwait(false);
+            var application = await db.Applications.SingleOrDefaultAsync(candidate => candidate.Id == grant.ApplicationId, cancellationToken).ConfigureAwait(false);
+            var group = await db.Groups.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == grant.GroupId, cancellationToken).ConfigureAwait(false);
+            if (application is null || group is null)
+            {
+                continue;
+            }
+
             var members = await graph.MembersOfGroupAsync(grant.GroupId, cancellationToken).ConfigureAwait(false);
 
-            db.GroupGrants.Remove(grant);
-            await access.SaveAndRevokeAsync([application], members, cancellationToken).ConfigureAwait(false);
+            var deleted = 0;
+            await logoutOutbox.CommitAsync(async () =>
+            {
+                deleted = await db.GroupGrants.Where(candidate => candidate.ApplicationId == grant.ApplicationId
+                        && candidate.GroupId == grant.GroupId && candidate.ExpiresAtUtc != null && candidate.ExpiresAtUtc <= now)
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                if (deleted > 0)
+                {
+                    await access.RevokeIfNoLongerAllowedAsync(application, members, cancellationToken).ConfigureAwait(false);
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            if (deleted == 0)
+            {
+                continue;
+            }
 
             await audit.RecordAsync(
                     new AuditEvent
@@ -126,12 +144,17 @@ internal sealed partial class AccessExpiryService : BackgroundService
             removed++;
         }
 
-        var memberships = await db.GroupMembers.Where(member => member.ExpiresAtUtc != null && member.ExpiresAtUtc <= now)
+        var memberships = await db.GroupMembers.AsNoTracking().Where(member => member.ExpiresAtUtc != null && member.ExpiresAtUtc <= now)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (var membership in memberships)
         {
-            var group = await db.Groups.AsNoTracking().SingleAsync(candidate => candidate.Id == membership.GroupId, cancellationToken).ConfigureAwait(false);
+            var group = await db.Groups.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == membership.GroupId, cancellationToken).ConfigureAwait(false);
+            if (group is null)
+            {
+                continue;
+            }
+
             var groups = await graph.AncestorsAndSelfAsync([membership.GroupId], cancellationToken).ConfigureAwait(false);
             var applications = await db.GroupGrants
                 .Where(grant => groups.Contains(grant.GroupId))
@@ -141,8 +164,24 @@ internal sealed partial class AccessExpiryService : BackgroundService
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            db.GroupMembers.Remove(membership);
-            await access.SaveAndRevokeAsync(applications, [membership.UserId], cancellationToken).ConfigureAwait(false);
+            var deleted = 0;
+            await logoutOutbox.CommitAsync(async () =>
+            {
+                deleted = await db.GroupMembers.Where(candidate => candidate.GroupId == membership.GroupId
+                        && candidate.UserId == membership.UserId && candidate.ExpiresAtUtc != null && candidate.ExpiresAtUtc <= now)
+                    .ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+                if (deleted > 0)
+                {
+                    foreach (var application in applications)
+                    {
+                        await access.RevokeIfNoLongerAllowedAsync(application, [membership.UserId], cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }, cancellationToken).ConfigureAwait(false);
+            if (deleted == 0)
+            {
+                continue;
+            }
 
             await audit.RecordAsync(
                     new AuditEvent
