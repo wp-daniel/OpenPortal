@@ -159,11 +159,7 @@ public sealed class GeoLookup
     /// <summary><c>{ "post code": "24020", "places": [{ "place name": "Gorle", "state": "Lombardia" }] }</c></summary>
     private static IReadOnlyList<GeoPlaceDto> ReadPostalCode(JsonElement root)
     {
-        if (!root.TryGetProperty("places", out var places) || places.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
+        var places = RequiredProperty(root, "places", JsonValueKind.Array);
         var postalCode = Text(root, "post code");
 
         return Distinct(places.EnumerateArray()
@@ -175,14 +171,9 @@ public sealed class GeoLookup
     /// <summary>GeoJSON features whose <c>properties</c> carry <c>name</c>, <c>state</c> and sometimes <c>postcode</c>.</summary>
     private static IReadOnlyList<GeoPlaceDto> ReadPlaces(JsonElement root)
     {
-        if (!root.TryGetProperty("features", out var features) || features.ValueKind != JsonValueKind.Array)
-        {
-            return [];
-        }
-
+        var features = RequiredProperty(root, "features", JsonValueKind.Array);
         return Distinct(features.EnumerateArray()
-            .Where(feature => feature.TryGetProperty("properties", out _))
-            .Select(feature => feature.GetProperty("properties"))
+            .Select(feature => RequiredProperty(feature, "properties", JsonValueKind.Object))
             .Select(properties => (City: Text(properties, "name"), Region: Text(properties, "state"), PostalCode: Text(properties, "postcode")))
             .Where(place => place.City is not null)
             // A postcode listing several codes ("20121;20122") is not one the form can use.
@@ -198,11 +189,28 @@ public sealed class GeoLookup
             .Take(MaxResults * 3)
             .ToArray();
 
-    private static string? Text(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+    private static JsonElement RequiredProperty(JsonElement element, string property, JsonValueKind kind)
+    {
+        if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(property, out var value) || value.ValueKind != kind)
+        {
+            throw new JsonException($"Expected an address lookup object with a '{property}' property of kind {kind}.");
+        }
+
+        return value;
+    }
+
+    private static string? Text(JsonElement element, string property)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("Expected an address lookup result to be a JSON object.");
+        }
+
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
             && !string.IsNullOrWhiteSpace(value.GetString())
             ? value.GetString()!.Trim()
             : null;
+    }
 
     /// <summary>Zippopotam spells some Italian places "Vilminore Di Scalve"; lower-case joining words read better.</summary>
     private static string TitleCase(string name) =>
