@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -17,7 +16,8 @@ public sealed partial class NotificationHub : INotificationPublisher, IDisposabl
 {
     public const string RedisChannel = "openportal:notifications";
 
-    private readonly ConcurrentDictionary<Guid, ConcurrentDictionary<Guid, Channel<bool>>> _subscribers = new();
+    private readonly Lock _subscribersLock = new();
+    private readonly Dictionary<Guid, HashSet<ChannelWriter<bool>>> _subscribers = new();
     private readonly IConnectionMultiplexer? _redis;
     private readonly ILogger<NotificationHub> _logger;
     private ChannelMessageQueue? _subscription;
@@ -85,14 +85,25 @@ public sealed partial class NotificationHub : INotificationPublisher, IDisposabl
     public Subscription Subscribe(Guid userId)
     {
         var channel = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
-        var id = Guid.NewGuid();
-        _subscribers.GetOrAdd(userId, _ => new ConcurrentDictionary<Guid, Channel<bool>>())[id] = channel;
+        lock (_subscribersLock)
+        {
+            if (!_subscribers.TryGetValue(userId, out var writers))
+            {
+                writers = [];
+                _subscribers.Add(userId, writers);
+            }
+
+            writers.Add(channel.Writer);
+        }
 
         return new Subscription(channel.Reader, () =>
         {
-            if (_subscribers.TryGetValue(userId, out var channels))
+            lock (_subscribersLock)
             {
-                channels.TryRemove(id, out _);
+                if (_subscribers.TryGetValue(userId, out var writers) && writers.Remove(channel.Writer) && writers.Count == 0)
+                {
+                    _subscribers.Remove(userId);
+                }
             }
         });
     }
@@ -101,11 +112,14 @@ public sealed partial class NotificationHub : INotificationPublisher, IDisposabl
 
     private void Signal(Guid userId)
     {
-        if (_subscribers.TryGetValue(userId, out var channels))
+        lock (_subscribersLock)
         {
-            foreach (var channel in channels.Values)
+            if (_subscribers.TryGetValue(userId, out var writers))
             {
-                channel.Writer.TryWrite(true);
+                foreach (var writer in writers)
+                {
+                    writer.TryWrite(true);
+                }
             }
         }
     }
