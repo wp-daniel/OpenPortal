@@ -84,7 +84,10 @@ internal sealed class OrganizationService : IOrganizationService
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
 
-        query = query.OrderBy(organization => organization.Name).Skip(Math.Max(0, slice.Skip));
+        query = query.OrderBy(organization => organization.Name.ToUpper())
+            .ThenBy(organization => organization.Name)
+            .ThenBy(organization => organization.Id)
+            .Skip(Math.Max(0, slice.Skip));
         if (slice.Take is int take)
         {
             query = query.Take(Math.Clamp(take, 1, ListSlice.MaxTake));
@@ -104,7 +107,6 @@ internal sealed class OrganizationService : IOrganizationService
             .ConfigureAwait(false);
 
         IReadOnlyList<OrganizationSummaryDto> result = organizations
-            .OrderBy(organization => organization.Name, StringComparer.OrdinalIgnoreCase)
             .Select(organization => new OrganizationSummaryDto(
                 organization.Id,
                 organization.Name,

@@ -80,7 +80,7 @@ internal sealed class GroupService : IGroupService
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
 
-        query = query.OrderBy(group => group.Name).Skip(Math.Max(0, slice.Skip));
+        query = query.OrderBy(group => group.NormalisedName).Skip(Math.Max(0, slice.Skip));
         if (slice.Take is int take)
         {
             query = query.Take(Math.Clamp(take, 1, ListSlice.MaxTake));
@@ -100,7 +100,6 @@ internal sealed class GroupService : IGroupService
             .ConfigureAwait(false);
 
         IReadOnlyList<GroupSummaryDto> result = groups
-            .OrderBy(group => group.Name, StringComparer.OrdinalIgnoreCase)
             .Select(group => new GroupSummaryDto(
                 group.Id,
                 group.Name,
