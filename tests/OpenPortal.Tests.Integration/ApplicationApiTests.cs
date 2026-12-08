@@ -7,6 +7,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using OpenPortal.Access.Infrastructure.Persistence;
 
 namespace OpenPortal.Tests.Integration;
 
@@ -21,6 +24,44 @@ public sealed partial class ApplicationApiTests(OpenPortalFactory factory) : ICl
     private const string RedirectUri = "https://crm.example.com/signin-oidc";
 
     private static readonly string[] AllScopes = ["portal.users.read", "portal.access.manage", "portal.users.create"];
+
+    [Fact]
+    public async Task An_expired_direct_grant_keeps_its_roles_when_the_application_update_is_refused()
+    {
+        using var admin = await AdminAsync();
+        var application = await CreateApplicationAsync(admin, AllScopes);
+        var user = await factory.CreateUserAsync(Scenario.UniqueEmail("expired-grant"), Password);
+        var adminPath = $"/api/admin/access/applications/{application.Id}/users/{user.Id}";
+        await PutOkAsync(admin, adminPath, new { roles = new[] { "sales" } });
+        using var api = await ApplicationClientAsync(application);
+        var expiredAt = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-1), TimeSpan.Zero);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+            var grant = await db.UserGrants.SingleAsync(row => row.ApplicationId == application.Id && row.UserId == user.Id);
+            grant.SetExpiry(expiredAt);
+            await db.SaveChangesAsync();
+        }
+
+        using var refused = await api.PutAsJsonAsync($"/api/apps/me/users/{user.Id}/access", new { roles = new[] { "billing" } });
+        refused.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ErrorCodeAsync(refused)).ShouldBe("access.user_has_no_access");
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+            var grant = await db.UserGrants.SingleAsync(row => row.ApplicationId == application.Id && row.UserId == user.Id);
+            grant.Roles.ShouldBe(["sales"]);
+            grant.ExpiresAtUtc.ShouldBe(expiredAt);
+        }
+
+        await PutOkAsync(admin, adminPath, new { clearExpiry = true });
+        using var applied = await api.PutAsJsonAsync($"/api/apps/me/users/{user.Id}/access", new { roles = new[] { "billing" } });
+        applied.StatusCode.ShouldBe(HttpStatusCode.OK, await applied.Content.ReadAsStringAsync());
+        var body = await applied.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("changed").GetBoolean().ShouldBeTrue();
+        Strings(body.GetProperty("user").GetProperty("roles")).ShouldBe(["billing"]);
+    }
 
     [Fact]
     public async Task An_application_reads_grants_creates_and_revokes_its_own_users()

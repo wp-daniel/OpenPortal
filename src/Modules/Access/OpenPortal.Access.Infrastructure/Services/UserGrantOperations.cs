@@ -49,14 +49,6 @@ internal sealed class UserGrantOperations
     /// unless <paramref name="notifyUser"/> is false because the caller tells them in its own words (an approved
     /// access request).
     /// </summary>
-    public Task<Result<bool>> GrantAsync(
-        PortalApplication application,
-        Guid userId,
-        IReadOnlyList<string>? roles,
-        CancellationToken cancellationToken) =>
-        GrantAsync(application, userId, roles, notifyUser: true, cancellationToken);
-
-    /// <inheritdoc cref="GrantAsync(PortalApplication, Guid, IReadOnlyList{string}?, CancellationToken)" />
     public async Task<Result<bool>> GrantAsync(
         PortalApplication application,
         Guid userId,
@@ -81,7 +73,7 @@ internal sealed class UserGrantOperations
         return Result<bool>.Success(true);
     }
 
-    // Access requests save the staged grant and the decision together, and publish only after commit.
+    // Callers can validate related changes in one transaction and publish the grant only after commit.
     public async Task<Result<StagedGrant?>> StageGrantAsync(
         PortalApplication application,
         Guid userId,
