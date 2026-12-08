@@ -1,5 +1,8 @@
+using System.Collections;
 using System.Net;
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenPortal.Web.Notifications;
 
 namespace OpenPortal.Tests.Integration;
@@ -35,6 +38,30 @@ public sealed class NotificationStreamTests : IClassFixture<OpenPortalFactory>
         await _factory.Services.GetRequiredService<NotificationHub>().PublishAsync([user.Id], CancellationToken.None);
 
         (await NextEventAsync(reader, timeout.Token)).ShouldContain("unreadCount");
+    }
+
+    [Fact]
+    public async Task The_hub_releases_user_entries_without_losing_concurrent_subscribers()
+    {
+        using var hub = new NotificationHub(_factory.Services, NullLogger<NotificationHub>.Instance);
+        var subscribers = (IDictionary)typeof(NotificationHub)
+            .GetField("_subscribers", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(hub)!;
+
+        for (var index = 0; index < 100; index++)
+        {
+            var userId = Guid.NewGuid();
+            using var original = hub.Subscribe(userId);
+            var disconnect = Task.Run(original.Dispose);
+            var reconnect = Task.Run(() => hub.Subscribe(userId));
+            await disconnect;
+            using (var replacement = await reconnect)
+            {
+                await hub.PublishAsync([userId], CancellationToken.None);
+                replacement.Reader.TryRead(out _).ShouldBeTrue();
+            }
+        }
+
+        subscribers.Count.ShouldBe(0);
     }
 
     [Fact]
