@@ -30,6 +30,9 @@ public sealed class Notification
     /// <summary>Dotted type, e.g. <c>access.request_submitted</c>.</summary>
     public string Type { get; private set; } = string.Empty;
 
+    /// <summary>Whether this notice belongs to the immediate security email channel.</summary>
+    public bool IsSecurity { get; private set; }
+
     /// <summary>The values the text mentions, as a JSON object of strings, or null.</summary>
     public string? Parameters { get; private set; }
 
@@ -50,7 +53,8 @@ public sealed class Notification
         string? type,
         string? parameters,
         string? link,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        bool security = false)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(Guid.Empty, id);
 
@@ -70,6 +74,7 @@ public sealed class Notification
             Id = id,
             RecipientId = recipientId,
             Type = trimmedType,
+            IsSecurity = security,
 
             // The texts can do without their values better than the recipient can do without the notice.
             Parameters = parameters is { Length: > ParametersMaxLength } ? null : parameters,

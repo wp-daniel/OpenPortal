@@ -144,6 +144,9 @@ namespace OpenPortal.Web.Persistence.Migrations.Notifications
                     b.Property<long>("CreatedAtUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsSecurity")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Link")
                         .HasMaxLength(512)
                         .HasColumnType("TEXT");
