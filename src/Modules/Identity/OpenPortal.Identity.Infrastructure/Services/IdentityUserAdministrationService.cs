@@ -9,6 +9,7 @@ using OpenPortal.Identity.Infrastructure.Persistence;
 using OpenPortal.Identity.Application.Notifications;
 using OpenPortal.SharedKernel.Auditing;
 using OpenPortal.SharedKernel.Notifications;
+using OpenPortal.SharedKernel.Paging;
 using OpenPortal.SharedKernel.Results;
 using OpenPortal.SharedKernel.Time;
 
@@ -84,7 +85,7 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
 
         var users = await usersQuery
             .OrderBy(user => user.NormalizedEmail)
-            .Skip((page - 1) * pageSize)
+            .Skip(PageOffset.From(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

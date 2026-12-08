@@ -6,6 +6,33 @@ namespace OpenPortal.Tests.Integration;
 public sealed class ListSliceTests(OpenPortalFactory factory) : IClassFixture<OpenPortalFactory>
 {
     [Fact]
+    public async Task Large_page_numbers_return_empty_results_and_keep_paging_metadata()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var administrator = admin;
+        var member = await factory.CreateUserAsync(Scenario.UniqueEmail("paged-member"), Scenario.Password);
+        await Scenario.CreateGroupAsync(admin, member.Id);
+        using var owner = await Scenario.SignedInAsync(factory, member);
+
+        foreach (var (client, path) in new[]
+        {
+            (admin, "/api/admin/users"),
+            (admin, "/api/admin/audit"),
+            (owner, "/api/notifications"),
+        })
+        {
+            var first = await Scenario.GetJsonAsync(client, $"{path}?page=1&pageSize=50");
+            first.GetProperty("items").GetArrayLength().ShouldBeGreaterThan(0);
+
+            var last = await Scenario.GetJsonAsync(client, $"{path}?page={int.MaxValue}&pageSize=50");
+            last.GetProperty("items").GetArrayLength().ShouldBe(0, path);
+            last.GetProperty("page").GetInt32().ShouldBe(int.MaxValue);
+            last.GetProperty("pageSize").GetInt32().ShouldBe(50);
+            last.GetProperty("totalCount").GetInt32().ShouldBe(first.GetProperty("totalCount").GetInt32());
+        }
+    }
+
+    [Fact]
     public async Task Groups_are_searched_and_paged_on_the_server()
     {
         var (admin, _) = await Scenario.AdminAsync(factory);

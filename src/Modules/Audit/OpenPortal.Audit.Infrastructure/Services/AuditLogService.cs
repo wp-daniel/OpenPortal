@@ -5,6 +5,7 @@ using OpenPortal.Audit.Application.Contracts;
 using OpenPortal.Audit.Domain;
 using OpenPortal.Audit.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Auditing;
+using OpenPortal.SharedKernel.Paging;
 using OpenPortal.SharedKernel.Results;
 
 namespace OpenPortal.Audit.Infrastructure.Services;
@@ -40,7 +41,7 @@ internal sealed class AuditLogService : IAuditLogService
         var totalCount = await filtered.CountAsync(cancellationToken).ConfigureAwait(false);
 
         var entries = await Newest(filtered)
-            .Skip((page - 1) * pageSize)
+            .Skip(PageOffset.From(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

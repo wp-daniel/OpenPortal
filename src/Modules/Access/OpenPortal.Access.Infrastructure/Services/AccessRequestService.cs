@@ -9,6 +9,7 @@ using OpenPortal.Access.Domain.Requests;
 using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Auditing;
 using OpenPortal.SharedKernel.Notifications;
+using OpenPortal.SharedKernel.Paging;
 using OpenPortal.SharedKernel.Results;
 using OpenPortal.SharedKernel.Time;
 
@@ -326,7 +327,7 @@ internal sealed class AccessRequestService : IAccessRequestService
 
         var items = await ordered
             .ThenBy(request => request.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip(PageOffset.From(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
