@@ -73,12 +73,13 @@ internal sealed class OrganizationService : IOrganizationService
 
         var query = _db.Organizations.AsNoTracking();
 
-        var term = slice.Search?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrEmpty(term))
+        var search = slice.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
         {
-            query = query.Where(organization => organization.Name.ToUpper().Contains(term)
+            var term = search.ToUpperInvariant();
+            query = query.Where(organization => organization.Name.Contains(search) || organization.Name.ToUpper().Contains(term)
                 || organization.Slug.ToUpper().Contains(term)
-                || (organization.Description != null && organization.Description.ToUpper().Contains(term)));
+                || (organization.Description != null && (organization.Description.Contains(search) || organization.Description.ToUpper().Contains(term))));
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);

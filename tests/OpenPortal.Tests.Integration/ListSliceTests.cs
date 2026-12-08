@@ -33,6 +33,33 @@ public sealed class ListSliceTests(OpenPortalFactory factory) : IClassFixture<Op
     }
 
     [Fact]
+    public async Task Exact_searches_match_accented_group_organization_user_and_audit_labels()
+    {
+        using var admin = (await Scenario.AdminAsync(factory)).Client;
+        var marker = Guid.NewGuid().ToString("N")[..10];
+        var name = $"Société {marker}";
+        using var group = await admin.PostAsync("/api/admin/groups", new { name });
+        var groupId = (await Scenario.JsonAsync(group, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+        using var organization = await admin.PostAsync("/api/admin/organizations", new { name, slug = $"accent-{marker}" });
+        var organizationId = (await Scenario.JsonAsync(organization, HttpStatusCode.Created)).GetProperty("id").GetGuid();
+
+        var employee = await factory.CreateUserAsync(Scenario.UniqueEmail("company"), Scenario.Password);
+        var company = $"Città {marker}";
+        using var updated = await admin.PutAsync($"/api/admin/users/{employee.Id}", new { firstName = "Example", lastName = "Employee", company });
+        updated.StatusCode.ShouldBe(HttpStatusCode.OK, await updated.Content.ReadAsStringAsync());
+
+        var term = Uri.EscapeDataString(name);
+        var groups = await Scenario.GetJsonAsync(admin, $"/api/admin/groups?search={term}");
+        groups.EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ShouldBe([groupId]);
+        var organizations = await Scenario.GetJsonAsync(admin, $"/api/admin/organizations?search={term}");
+        organizations.EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ShouldBe([organizationId]);
+        var users = await Scenario.GetJsonAsync(admin, $"/api/admin/users?search={Uri.EscapeDataString(company)}");
+        users.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("id").GetGuid()).ShouldBe([employee.Id]);
+        var audit = await Scenario.GetJsonAsync(admin, $"/api/admin/audit?search={term}");
+        audit.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("action").GetString()).ShouldContain("group.created");
+    }
+
+    [Fact]
     public async Task Groups_are_searched_and_paged_on_the_server()
     {
         var (admin, _) = await Scenario.AdminAsync(factory);
