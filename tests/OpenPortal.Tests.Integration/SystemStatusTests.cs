@@ -1,4 +1,5 @@
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using OpenPortal.Access.Application.Notifications;
 using OpenPortal.Notifications.Application.Abstractions;
@@ -6,6 +7,7 @@ using OpenPortal.SharedKernel.Jobs;
 using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Authorization;
 using OpenPortal.Web.Operations;
+using OpenTelemetry.Trace;
 
 namespace OpenPortal.Tests.Integration;
 
@@ -57,6 +59,26 @@ public sealed class SystemStatusTests(OpenPortalFactory factory) : IClassFixture
         var user = await factory.CreateUserAsync(Scenario.UniqueEmail("not-admin"), Scenario.Password);
         using var client = await Scenario.SignedInAsync(factory, user);
         (await client.GetAsync("/api/admin/system")).StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+    }
+
+    [Theory]
+    [InlineData("", "http://127.0.0.1:1", true)]
+    [InlineData("http://127.0.0.1:1", "", true)]
+    [InlineData("not-an-endpoint", "http://127.0.0.1:1", false)]
+    [InlineData("", "", false)]
+    public async Task System_status_reports_whether_the_otlp_configuration_started_telemetry(
+        string endpoint, string fallback, bool enabled)
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder
+            .UseSetting("Observability:OtlpEndpoint", endpoint)
+            .UseSetting("OTEL_EXPORTER_OTLP_ENDPOINT", fallback)
+            .UseSetting("Observability:Protocol", "http")
+            .UseSetting("Observability:ExportLogs", "false"));
+        using var admin = (await Scenario.AdminAsync(factory, host)).Client;
+
+        (host.Services.GetService<TracerProvider>() is not null).ShouldBe(enabled);
+        var status = await Scenario.GetJsonAsync(admin, "/api/admin/system");
+        status.GetProperty("features").GetProperty("telemetry").GetBoolean().ShouldBe(enabled);
     }
 
     [Fact]
