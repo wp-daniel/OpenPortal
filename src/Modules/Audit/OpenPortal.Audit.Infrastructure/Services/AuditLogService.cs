@@ -79,14 +79,13 @@ internal sealed class AuditLogService : IAuditLogService
         var search = filter.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
         {
-            // Upper-cased on both sides rather than LIKE, so matching is case-insensitive on every provider
-            // (SQLite's LIKE ignores case for ASCII, PostgreSQL's does not).
+            // A literal match also covers accents that the database and .NET uppercase differently.
             var term = search.ToUpperInvariant();
             entries = entries.Where(entry =>
                 entry.Action.ToUpper().Contains(term)
-                || (entry.ActorLabel != null && entry.ActorLabel.ToUpper().Contains(term))
-                || (entry.OnBehalfOfLabel != null && entry.OnBehalfOfLabel.ToUpper().Contains(term))
-                || (entry.TargetLabel != null && entry.TargetLabel.ToUpper().Contains(term))
+                || (entry.ActorLabel != null && (entry.ActorLabel.Contains(search) || entry.ActorLabel.ToUpper().Contains(term)))
+                || (entry.OnBehalfOfLabel != null && (entry.OnBehalfOfLabel.Contains(search) || entry.OnBehalfOfLabel.ToUpper().Contains(term)))
+                || (entry.TargetLabel != null && (entry.TargetLabel.Contains(search) || entry.TargetLabel.ToUpper().Contains(term)))
                 || (entry.IpAddress != null && entry.IpAddress.Contains(search)));
         }
 

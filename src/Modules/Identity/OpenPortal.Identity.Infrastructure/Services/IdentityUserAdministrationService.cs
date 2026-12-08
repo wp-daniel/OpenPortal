@@ -126,15 +126,13 @@ internal sealed class IdentityUserAdministrationService : IUserAdministrationSer
         var search = filter.Search?.Trim();
         if (!string.IsNullOrEmpty(search))
         {
-            // Compare against upper-cased values rather than using a LIKE pattern: SQLite's LIKE is
-            // case-insensitive for ASCII while PostgreSQL's is case-sensitive, so an explicit upper-case
-            // comparison keeps search behaviour identical on every provider.
+            // A literal match also covers accents that the database and .NET uppercase differently.
             var term = search.ToUpperInvariant();
             usersQuery = usersQuery.Where(user =>
                 (user.NormalizedEmail != null && user.NormalizedEmail.Contains(term))
-                || user.DisplayName.ToUpper().Contains(term)
+                || user.DisplayName.Contains(search) || user.DisplayName.ToUpper().Contains(term)
                 || (user.PhoneNumber != null && user.PhoneNumber.Contains(search))
-                || (user.Company != null && user.Company.ToUpper().Contains(term)));
+                || (user.Company != null && (user.Company.Contains(search) || user.Company.ToUpper().Contains(term))));
         }
 
         if (filter.Administrator is bool administrator)

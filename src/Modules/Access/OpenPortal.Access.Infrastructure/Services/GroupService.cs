@@ -70,11 +70,12 @@ internal sealed class GroupService : IGroupService
         var query = _db.Groups.AsNoTracking();
 
         // Compared upper-cased on both sides: LIKE is case-sensitive on one engine and not on the other.
-        var term = slice.Search?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrEmpty(term))
+        var search = slice.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
         {
-            query = query.Where(group => group.Name.ToUpper().Contains(term)
-                || (group.Description != null && group.Description.ToUpper().Contains(term)));
+            var term = search.ToUpperInvariant();
+            query = query.Where(group => group.Name.Contains(search) || group.Name.ToUpper().Contains(term)
+                || (group.Description != null && (group.Description.Contains(search) || group.Description.ToUpper().Contains(term))));
         }
 
         var total = await query.CountAsync(cancellationToken).ConfigureAwait(false);
