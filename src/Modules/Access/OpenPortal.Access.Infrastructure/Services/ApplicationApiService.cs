@@ -110,17 +110,38 @@ internal sealed class ApplicationApiService : IApplicationApiService
             return Result<ApplicationGrantResultDto>.Failure(application.Error);
         }
 
-        var granted = await _grants.GrantAsync(application.Value, userId, roles, cancellationToken).ConfigureAwait(false);
-        if (granted.IsFailure)
+        UserGrantOperations.StagedGrant? change;
+        ApplicationUserDto user;
+        await using (var transaction = await _db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
         {
-            return Result<ApplicationGrantResultDto>.Failure(granted.Error);
+            var staged = await _grants.StageGrantAsync(application.Value, userId, roles, expiry: null, cancellationToken).ConfigureAwait(false);
+            if (staged.IsFailure)
+            {
+                return Result<ApplicationGrantResultDto>.Failure(staged.Error);
+            }
+
+            change = staged.Value;
+            if (change is not null)
+            {
+                await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var accessibleUser = await FindUserAsync(application.Value, userId, cancellationToken).ConfigureAwait(false);
+            if (accessibleUser.IsFailure)
+            {
+                return Result<ApplicationGrantResultDto>.Failure(accessibleUser.Error);
+            }
+
+            user = accessibleUser.Value;
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        var user = await FindUserAsync(application.Value, userId, cancellationToken).ConfigureAwait(false);
+        if (change is not null)
+        {
+            await _grants.RecordGrantAsync(application.Value, userId, change, notifyUser: true, cancellationToken).ConfigureAwait(false);
+        }
 
-        return user.IsSuccess
-            ? Result<ApplicationGrantResultDto>.Success(new ApplicationGrantResultDto(user.Value, granted.Value))
-            : Result<ApplicationGrantResultDto>.Failure(user.Error);
+        return Result<ApplicationGrantResultDto>.Success(new ApplicationGrantResultDto(user, change is not null));
     }
 
     public async Task<Result<ApplicationRevokeResultDto>> RevokeUserAsync(Guid userId, CancellationToken cancellationToken)
