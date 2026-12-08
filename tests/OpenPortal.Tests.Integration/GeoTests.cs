@@ -104,6 +104,28 @@ public sealed class GeoTests : IClassFixture<OpenPortalFactory>
         retried.GetProperty("available").GetBoolean().ShouldBeTrue();
     }
 
+    [Theory]
+    [InlineData("/api/geo/postal-codes/IT/24020", "[]", "{\"places\":[{\"place name\":\"Gorle\"}]}")]
+    [InlineData("/api/geo/postal-codes/IT/24020", "{\"places\":[null]}", "{\"places\":[{\"place name\":\"Gorle\"}]}")]
+    [InlineData("/api/geo/cities?country=IT&q=Gorle", "{}", "{\"features\":[{\"properties\":{\"name\":\"Gorle\"}}]}")]
+    [InlineData("/api/geo/cities?country=IT&q=Gorle", "{\"features\":[{\"properties\":null}]}", "{\"features\":[{\"properties\":{\"name\":\"Gorle\"}}]}")]
+    public async Task An_unexpected_provider_payload_is_unavailable_and_can_be_retried(string path, string malformed, string healthy)
+    {
+        var (client, stub) = await SignedInWithStubAsync(Scenario.UniqueEmail("geo-shape"));
+        using var owner = client;
+        stub.Respond = _ => Json(malformed);
+
+        var unavailable = await Scenario.GetJsonAsync(client, path);
+        unavailable.GetProperty("available").GetBoolean().ShouldBeFalse();
+        unavailable.GetProperty("places").GetArrayLength().ShouldBe(0);
+
+        stub.Respond = _ => Json(healthy);
+        var retried = await Scenario.GetJsonAsync(client, path);
+        retried.GetProperty("available").GetBoolean().ShouldBeTrue();
+        retried.GetProperty("places")[0].GetProperty("city").GetString().ShouldBe("Gorle");
+        stub.Requests.Count.ShouldBe(2);
+    }
+
     [Fact]
     public async Task City_search_is_scoped_to_the_country_and_keeps_only_usable_postcodes()
     {
