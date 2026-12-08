@@ -10,6 +10,7 @@ using OpenPortal.Notifications.Application.Contracts;
 using OpenPortal.Web.Email;
 using OpenPortal.Web.Persistence;
 using OpenPortal.Web.Scale;
+using OpenTelemetry.Trace;
 
 namespace OpenPortal.Web.Operations;
 
@@ -66,6 +67,7 @@ public sealed class SystemStatus
     private readonly IOptionsMonitor<OpenIddictServerOptions> _oidc;
     private readonly IConfiguration _configuration;
     private readonly IWebHostEnvironment _environment;
+    private readonly bool _telemetryEnabled;
 
     public SystemStatus(
         HealthCheckService health,
@@ -77,7 +79,8 @@ public sealed class SystemStatus
         IOptions<DatabaseOptions> database,
         IOptionsMonitor<OpenIddictServerOptions> oidc,
         IConfiguration configuration,
-        IWebHostEnvironment environment)
+        IWebHostEnvironment environment,
+        IServiceProviderIsService services)
     {
         _health = health;
         _jobs = jobs;
@@ -89,6 +92,7 @@ public sealed class SystemStatus
         _oidc = oidc;
         _configuration = configuration;
         _environment = environment;
+        _telemetryEnabled = services.IsService(typeof(TracerProvider));
     }
 
     public async Task<SystemStatusDto> GetAsync(CancellationToken cancellationToken)
@@ -122,7 +126,7 @@ public sealed class SystemStatus
                 await _email.IsConfiguredAsync(cancellationToken).ConfigureAwait(false),
                 !string.IsNullOrWhiteSpace(_configuration[$"{RedisOptions.SectionName}:ConnectionString"]),
                 _providers.Current.Count,
-                !string.IsNullOrWhiteSpace(_configuration["Observability:OtlpEndpoint"])),
+                _telemetryEnabled),
             certificates
                 .Select(certificate => new SigningKeyDto(
                     certificate.Thumbprint,
