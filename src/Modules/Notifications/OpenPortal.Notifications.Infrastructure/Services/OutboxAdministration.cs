@@ -7,6 +7,7 @@ using OpenPortal.Notifications.Application.Contracts;
 using OpenPortal.Notifications.Domain;
 using OpenPortal.Notifications.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Auditing;
+using OpenPortal.SharedKernel.Paging;
 using OpenPortal.SharedKernel.Results;
 using OpenPortal.SharedKernel.Time;
 
@@ -70,7 +71,7 @@ internal sealed class OutboxAdministration : IOutboxAdministration
 
         var items = await messages
             .OrderByDescending(message => message.CreatedAtUtc)
-            .Skip((page - 1) * pageSize)
+            .Skip(PageOffset.From(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

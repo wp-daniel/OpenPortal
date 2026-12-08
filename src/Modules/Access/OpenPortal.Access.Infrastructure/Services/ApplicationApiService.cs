@@ -4,6 +4,7 @@ using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain;
 using OpenPortal.Access.Domain.Applications;
 using OpenPortal.Access.Infrastructure.Persistence;
+using OpenPortal.SharedKernel.Paging;
 using OpenPortal.SharedKernel.Results;
 
 namespace OpenPortal.Access.Infrastructure.Services;
@@ -78,7 +79,7 @@ internal sealed class ApplicationApiService : IApplicationApiService
 
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, ApplicationUserListQuery.MaxPageSize);
-        var items = matching.Skip((page - 1) * pageSize).Take(pageSize).ToList();
+        var items = matching.Skip(PageOffset.From(page, pageSize)).Take(pageSize).ToList();
 
         var groups = await GroupNamesAsync(application.Value, access, items.Select(user => user.Id).ToList(), cancellationToken).ConfigureAwait(false);
 
