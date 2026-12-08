@@ -77,7 +77,7 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
     }
 
     [Fact]
-    public async Task The_daily_digest_gathers_the_unread_notifications_once()
+    public async Task The_daily_digest_gathers_unread_non_security_notifications_once()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory, _host);
         var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("digest"), Scenario.Password);
@@ -86,6 +86,8 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
         await JoinOrganizationAsync(admin, user.Id);
         await JoinOrganizationAsync(admin, user.Id);
         _mail.Messages.ShouldNotContain(message => message.To == user.Email && message.Subject == JoinedTitle);
+        await ResetPasswordAsync(admin, user.Id);
+        _mail.Messages.Count(message => message.To == user.Email && message.Subject == PasswordResetTitle).ShouldBe(1);
 
         // A day goes by.
         using (var scope = _host.Services.CreateScope())
@@ -101,6 +103,7 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
         string.Join(" | ", _mail.Messages.Where(message => message.To == user.Email).Select(message => message.Subject)).ShouldContain("notifications waiting");
         var digest = _mail.Messages.Single(message => message.To == user.Email && message.Subject.Contains("notification", StringComparison.OrdinalIgnoreCase));
         digest.TextBody.ShouldContain(JoinedTitle);
+        digest.TextBody.ShouldNotContain(PasswordResetTitle);
 
         // Nothing is due again until the next day.
         await SendDigestsAsync();

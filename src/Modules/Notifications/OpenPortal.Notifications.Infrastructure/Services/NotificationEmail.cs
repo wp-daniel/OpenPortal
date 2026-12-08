@@ -143,7 +143,7 @@ internal sealed partial class NotificationEmailer
 }
 
 /// <summary>
-/// Queues a daily digest of unread notifications. Only one instance can advance the checkpoint and enqueue the
+/// Queues a daily digest of unread non-security notifications. Only one instance can advance the checkpoint and enqueue the
 /// corresponding email, and both writes commit together.
 /// </summary>
 internal sealed partial class NotificationDigestService : BackgroundService
@@ -202,7 +202,7 @@ internal sealed partial class NotificationDigestService : BackgroundService
         {
             var since = candidate.LastDigestAtUtc ?? candidate.UpdatedAtUtc;
             var unread = await db.Notifications.AsNoTracking()
-                .Where(row => row.RecipientId == candidate.UserId && row.ReadAtUtc == null
+                .Where(row => row.RecipientId == candidate.UserId && row.ReadAtUtc == null && !row.IsSecurity
                     && row.CreatedAtUtc > since && row.CreatedAtUtc <= now)
                 .OrderByDescending(row => row.CreatedAtUtc)
                 .Take(50)

@@ -149,6 +149,9 @@ namespace OpenPortal.Migrations.PostgreSql.Notifications
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsSecurity")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Link")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");

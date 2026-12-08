@@ -84,7 +84,7 @@ internal sealed partial class Notifier : INotifier
 
             foreach (var recipient in reached)
             {
-                var notification = Notification.Create(Guid.NewGuid(), recipient, notice.Type, parameters, notice.Link, now);
+                var notification = Notification.Create(Guid.NewGuid(), recipient, notice.Type, parameters, notice.Link, now, notice.Security);
                 if (notification.IsFailure)
                 {
                     // A malformed type is a programming error in the sender; one log line says so.
