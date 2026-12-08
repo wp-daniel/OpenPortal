@@ -59,6 +59,34 @@ public sealed class ListSliceTests(OpenPortalFactory factory) : IClassFixture<Op
         audit.GetProperty("items").EnumerateArray().Select(row => row.GetProperty("action").GetString()).ShouldContain("group.created");
     }
 
+    [Theory]
+    [InlineData("groups")]
+    [InlineData("organizations")]
+    public async Task Concatenated_pages_match_the_order_of_the_complete_list(string resource)
+    {
+        using var admin = (await Scenario.AdminAsync(factory)).Client;
+        var marker = Guid.NewGuid().ToString("N")[..10];
+        var path = $"/api/admin/{resource}";
+
+        foreach (var prefix in new[] { "delta", "Gamma", "Alpha", "beta" })
+        {
+            var name = $"{prefix} {marker}";
+            object request = resource == "groups" ? new { name } : new { name, slug = $"{prefix.ToLowerInvariant()}-{marker}" };
+            using var created = await admin.PostAsync(path, request);
+            created.StatusCode.ShouldBe(HttpStatusCode.Created, await created.Content.ReadAsStringAsync());
+        }
+
+        var query = $"{path}?search={marker}";
+        var all = await Scenario.GetJsonAsync(admin, query);
+        var first = await Scenario.GetJsonAsync(admin, $"{query}&take=2");
+        var second = await Scenario.GetJsonAsync(admin, $"{query}&skip=2&take=2");
+
+        var names = all.EnumerateArray().Select(row => row.GetProperty("name").GetString()).ToArray();
+        names.ShouldBe([$"Alpha {marker}", $"beta {marker}", $"delta {marker}", $"Gamma {marker}"]);
+        first.EnumerateArray().Concat(second.EnumerateArray())
+            .Select(row => row.GetProperty("name").GetString()).ShouldBe(names);
+    }
+
     [Fact]
     public async Task Groups_are_searched_and_paged_on_the_server()
     {
