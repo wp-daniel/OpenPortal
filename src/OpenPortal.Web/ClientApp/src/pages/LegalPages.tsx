@@ -81,9 +81,11 @@ export function AcceptLegalPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const location = useLocation()
-  const [accepted, setAccepted] = useState(false)
+  const [acceptedDocuments, setAcceptedDocuments] = useState<string | null>(null)
 
   const pending = user?.pendingLegalDocuments ?? []
+  const requiredIds = pending.map((document) => document.id)
+  const reviewKey = requiredIds.join(',')
 
   const documents = useQueries({
     queries: pending.map((document) => ({
@@ -104,7 +106,7 @@ export function AcceptLegalPage() {
   }
 
   const accept = useMutation({
-    mutationFn: () => legalApi.accept(pending.map((document) => document.id)),
+    mutationFn: () => legalApi.accept(requiredIds),
     meta: { handlesErrors: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
@@ -113,7 +115,7 @@ export function AcceptLegalPage() {
     onError: async (error) => {
       // A newer version was published meanwhile: reload what is owed and show it.
       notify.fromError(error, t('legal.accept.failed'))
-      setAccepted(false)
+      setAcceptedDocuments(null)
       await queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
       await queryClient.invalidateQueries({ queryKey: legalKeys.all })
     },
@@ -139,19 +141,38 @@ export function AcceptLegalPage() {
   }
 
   const loading = documents.some((document) => document.isPending)
+  const ready = documents.every((query, index) => query.isSuccess && query.data?.id === requiredIds[index])
+  const accepted = ready && acceptedDocuments === reviewKey
 
   return (
     <Section className={CARD} title={t('legal.accept.title')} description={t('legal.accept.description')}>
       <div className="grid gap-6">
         {loading && <LoadingState />}
         {documents.map((query, index) => {
-          const document = query.data
-          if (!document) {
+          if (query.isPending) {
             return null
           }
 
+          const expected = pending[index]!
+          const document = query.data
+          if (query.isError || document?.id !== expected.id) {
+            return (
+              <ErrorPanel
+                key={expected.id}
+                title={expected.title}
+                message={query.isError ? describeError(query.error) : t('legal.missingDescription')}
+                traceId={query.isError ? traceIdOf(query.error) : undefined}
+                onRetry={() => {
+                  setAcceptedDocuments(null)
+                  void query.refetch()
+                  void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
+                }}
+              />
+            )
+          }
+
           return (
-            <article key={pending[index]!.id} className="grid gap-2">
+            <article key={expected.id} className="grid gap-2">
               <h2 className="flex items-baseline justify-between gap-3 font-semibold">
                 {document.title}
                 <Link to={`/${document.kind}`} target="_blank" className="text-muted-foreground text-xs font-normal underline">
@@ -170,7 +191,8 @@ export function AcceptLegalPage() {
             id="legal-accept"
             className="mt-0.5"
             checked={accepted}
-            onCheckedChange={(checked) => setAccepted(checked === true)}
+            disabled={!ready}
+            onCheckedChange={(checked) => setAcceptedDocuments(checked === true ? reviewKey : null)}
           />
           <label htmlFor="legal-accept" className="text-sm leading-snug">
             {t('legal.accept.confirm')}
@@ -182,7 +204,7 @@ export function AcceptLegalPage() {
             <LogOut />
             {t('nav.signOut')}
           </Button>
-          <Button onClick={() => accept.mutate()} disabled={!accepted || loading || accept.isPending}>
+          <Button onClick={() => accept.mutate()} disabled={!accepted || accept.isPending}>
             {accept.isPending && <Loader2 className="animate-spin" />}
             {t('legal.accept.submit')}
           </Button>
