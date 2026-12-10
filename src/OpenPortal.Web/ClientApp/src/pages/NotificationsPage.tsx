@@ -37,6 +37,11 @@ export function NotificationsPage() {
     placeholderData: (previous) => previous,
   })
 
+  const lastPage = list.data ? Math.max(1, list.data.totalPages) : page
+  if (!list.isPlaceholderData && page > lastPage) {
+    setPage(lastPage)
+  }
+
   const markAllRead = useMutation({
     mutationFn: () => notificationsApi.markAllRead(),
     onSuccess: async () => {
@@ -93,9 +98,9 @@ export function NotificationsPage() {
         {list.isError && (
           <ErrorPanel message={describeError(list.error)} traceId={traceIdOf(list.error)} onRetry={() => void list.refetch()} />
         )}
-        {list.isPending && <LoadingState />}
+        {(list.isPending || (list.isPlaceholderData && list.data.items.length === 0)) && <LoadingState />}
 
-        {list.data?.items.length === 0 && (
+        {!list.isPlaceholderData && list.data?.totalCount === 0 && (
           <EmptyState
             title={unreadOnly ? t('notifications.emptyUnread.title') : t('notifications.empty.title')}
             description={unreadOnly ? t('notifications.emptyUnread.description') : t('notifications.empty.description')}
