@@ -188,7 +188,7 @@ internal sealed partial class OutboxProcessor
                     && (message.LockedUntilUtc == null || message.LockedUntilUtc < now))
                 .OrderBy(message => message.AvailableAtUtc)
                 .Select(message => message.Id)
-                .Take(Math.Max(1, options.BatchSize))
+                .Take(options.BatchSize)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
         }
