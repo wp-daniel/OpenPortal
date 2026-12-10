@@ -69,10 +69,19 @@ public interface IInvitationService
     Task<Result<InvitationPreviewDto>> PreviewAsync(string token, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Creates the account (its address confirmed by the link), signs the caller in as it and closes the invitation.
-    /// The answer lists what the host still has to apply (memberships) and whom to tell.
+    /// Creates the account and its promised memberships, closes the invitation and signs the caller in.
     /// </summary>
     Task<Result<AcceptedInvitationDto>> AcceptAsync(AcceptInvitationRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>Persists an invited account and its memberships in the same transaction.</summary>
+public interface IInvitationAcceptance
+{
+    /// <summary>Returns the membership side effects to run after committing and signing in.</summary>
+    Task<Result<Func<CancellationToken, Task>>> PersistAsync(
+        AcceptedInvitationDto acceptance,
+        Func<CancellationToken, Task<Result>> saveAccount,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>

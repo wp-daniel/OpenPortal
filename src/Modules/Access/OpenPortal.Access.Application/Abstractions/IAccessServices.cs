@@ -309,8 +309,8 @@ public interface IAccessProvisioningService
         IReadOnlyCollection<Guid> organizationIds,
         CancellationToken cancellationToken);
 
-    /// <summary>Adds the user to the groups and (as a member) to the organizations that still exist.</summary>
-    Task ApplyMembershipsAsync(
+    /// <summary>Adds memberships and returns the audit and notification work to run after commit.</summary>
+    Task<Func<CancellationToken, Task>> ApplyMembershipsAsync(
         Guid userId,
         string? userEmail,
         IReadOnlyCollection<Guid> groupIds,

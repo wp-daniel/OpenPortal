@@ -271,7 +271,7 @@ public sealed class AcceptInvitationRequest
     public IReadOnlyList<Guid> AcceptedLegalDocumentIds { get; init; } = [];
 }
 
-/// <summary>The account an invitation became, and what the host still has to apply.</summary>
+/// <summary>The invited account and the memberships promised by its invitation.</summary>
 public sealed record AcceptedInvitationDto(
     Guid UserId,
     string Email,

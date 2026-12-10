@@ -3,6 +3,7 @@ using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Access.Application.Contracts;
 using OpenPortal.Access.Domain;
 using OpenPortal.Access.Domain.Applications;
+using OpenPortal.Access.Domain.Groups;
 using OpenPortal.Access.Domain.Organizations;
 using OpenPortal.Access.Domain.Requests;
 using OpenPortal.Access.Infrastructure.Persistence;
@@ -84,7 +85,7 @@ internal sealed class AccessProvisioningService : IAccessProvisioningService
         return Result.Success();
     }
 
-    public async Task ApplyMembershipsAsync(
+    public async Task<Func<CancellationToken, Task>> ApplyMembershipsAsync(
         Guid userId,
         string? userEmail,
         IReadOnlyCollection<Guid> groupIds,
@@ -118,12 +119,22 @@ internal sealed class AccessProvisioningService : IAccessProvisioningService
 
         if (joinedGroups.Count == 0 && joinedOrganizations.Count == 0)
         {
-            return;
+            return static _ => Task.CompletedTask;
         }
 
         await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         var user = new AuditSubject(AuditSubjectTypes.User, userId.ToString(), userEmail);
+        return cancellation => PublishMembershipsAsync(userId, user, joinedGroups, joinedOrganizations, cancellation);
+    }
+
+    private async Task PublishMembershipsAsync(
+        Guid userId,
+        AuditSubject user,
+        IReadOnlyList<Group> joinedGroups,
+        IReadOnlyList<Organization> joinedOrganizations,
+        CancellationToken cancellationToken)
+    {
 
         foreach (var group in joinedGroups)
         {

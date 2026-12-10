@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using OpenPortal.Access.Application.Abstractions;
 using OpenPortal.Identity.Application.Abstractions;
 using OpenPortal.Identity.Application.Contracts;
 using OpenPortal.Identity.Domain.Users;
@@ -29,7 +28,6 @@ public sealed class RegistrationController : ControllerBase
     private readonly IRegistrationService _registration;
     private readonly IInvitationService _invitations;
     private readonly IAuthenticationService _authentication;
-    private readonly IAccessProvisioningService _provisioning;
     private readonly IPasswordRecoveryService _recovery;
     private readonly IAccountService _account;
 
@@ -37,7 +35,6 @@ public sealed class RegistrationController : ControllerBase
         IRegistrationService registration,
         IInvitationService invitations,
         IAuthenticationService authentication,
-        IAccessProvisioningService provisioning,
         IPasswordRecoveryService recovery,
         IAccountService account)
     {
@@ -46,7 +43,6 @@ public sealed class RegistrationController : ControllerBase
         _registration = registration;
         _invitations = invitations;
         _authentication = authentication;
-        _provisioning = provisioning;
     }
 
     /// <summary>
@@ -183,15 +179,6 @@ public sealed class RegistrationController : ControllerBase
         {
             return ProblemResults.FromResult(HttpContext, accepted);
         }
-
-        // The account exists whatever happens next; the memberships were checked when the invitation was made.
-        await _provisioning.ApplyMembershipsAsync(
-                accepted.Value.UserId,
-                accepted.Value.Email,
-                accepted.Value.GroupIds,
-                accepted.Value.OrganizationIds,
-                cancellationToken)
-            .ConfigureAwait(false);
 
         // As after a sign-in: the session the cookie now stands for (the client refreshes it either way).
         var session = await _authentication.GetSessionAsync(cancellationToken).ConfigureAwait(false);

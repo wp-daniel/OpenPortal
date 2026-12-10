@@ -2,7 +2,11 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using OpenPortal.Access.Domain.Groups;
+using OpenPortal.Access.Infrastructure.Persistence;
 using OpenPortal.Identity.Application.Notifications;
 using OpenPortal.Web.Authorization;
 using OpenPortal.Web.Email;
@@ -105,6 +109,38 @@ public sealed class InvitationTests : IClassFixture<OpenPortalFactory>, IAsyncDi
     }
 
     [Fact]
+    public async Task A_failed_membership_write_leaves_the_invitation_retryable()
+    {
+        using var admin = (await Scenario.AdminAsync(_factory, _host)).Client;
+        var groupId = await Scenario.CreateGroupAsync(admin);
+        var email = Scenario.UniqueEmail("invite-retry");
+        var issued = await InviteAsync(admin, new { email, groupIds = new[] { groupId } });
+        var token = TokenOf(issued.GetProperty("link").GetString()!);
+        var request = new { token, password = Scenario.Password, firstName = "Grace", lastName = "Hopper" };
+
+        var rejectOnce = new RejectInvitationMembershipOnce(groupId);
+        await using var faultyHost = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.ConfigureDbContext<AccessDbContext>(options => options.AddInterceptors(rejectOnce))));
+        using var invitee = await Scenario.ClientAsync(faultyHost);
+
+        using var failed = await invitee.PostAsync("/api/auth/invitations/accept", request);
+        await Scenario.ExpectErrorAsync(failed, HttpStatusCode.Conflict, "persistence.conflict");
+        using var preview = await invitee.PostAsync("/api/auth/invitations/preview", new { token });
+        preview.StatusCode.ShouldBe(HttpStatusCode.OK, await preview.Content.ReadAsStringAsync());
+        var users = await Scenario.GetJsonAsync(admin, $"/api/admin/users?search={Uri.EscapeDataString(email)}");
+        users.GetProperty("items").GetArrayLength().ShouldBe(0);
+        var anonymous = await Scenario.GetJsonAsync(invitee, "/api/auth/session");
+        anonymous.GetProperty("isAuthenticated").GetBoolean().ShouldBeFalse();
+
+        using var retry = await invitee.PostAsync("/api/auth/invitations/accept", request);
+        retry.StatusCode.ShouldBe(HttpStatusCode.OK, await retry.Content.ReadAsStringAsync());
+        var session = await Scenario.GetJsonAsync(invitee, "/api/auth/session");
+        var userId = session.GetProperty("user").GetProperty("id").GetGuid();
+        var group = await Scenario.GetJsonAsync(admin, $"/api/admin/groups/{groupId}");
+        group.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("id").GetGuid()).ShouldBe([userId]);
+    }
+
+    [Fact]
     public async Task Sending_again_replaces_the_link_and_withdrawing_closes_it()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory, _host);
@@ -184,4 +220,22 @@ public sealed class InvitationTests : IClassFixture<OpenPortalFactory>, IAsyncDi
 
     private static string TokenOf(string link) =>
         System.Web.HttpUtility.ParseQueryString(new Uri(new Uri("http://localhost"), link).Query)["token"]!;
+
+    private sealed class RejectInvitationMembershipOnce(Guid groupId) : SaveChangesInterceptor
+    {
+        private int _rejected;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<GroupMember>()
+                .Any(entry => entry.State == EntityState.Added && entry.Entity.GroupId == groupId)
+                && Interlocked.Exchange(ref _rejected, 1) == 0)
+            {
+                throw new DbUpdateException("Simulated invitation membership write failure.");
+            }
+
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
+    }
 }

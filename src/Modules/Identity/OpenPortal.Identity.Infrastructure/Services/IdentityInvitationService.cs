@@ -34,6 +34,7 @@ internal sealed class IdentityInvitationService : IInvitationService
     private readonly IAuditTrail _audit;
     private readonly INotifier _notifier;
     private readonly IOrganizationInvitationAuthorization _organizationInvitations;
+    private readonly IInvitationAcceptance _acceptance;
 
     public IdentityInvitationService(
         IdentityDbContext dbContext,
@@ -47,8 +48,10 @@ internal sealed class IdentityInvitationService : IInvitationService
         IAuditTrail audit,
         INotifier notifier,
         IdentityLegalDocumentService legal,
-        IOrganizationInvitationAuthorization organizationInvitations)
+        IOrganizationInvitationAuthorization organizationInvitations,
+        IInvitationAcceptance acceptance)
     {
+        _acceptance = acceptance;
         _organizationInvitations = organizationInvitations;
         _legal = legal;
         _dbContext = dbContext;
@@ -388,32 +391,15 @@ internal sealed class IdentityInvitationService : IInvitationService
 
         // The link reached the address, which is what confirming it means.
         user.EmailConfirmed = true;
-
-        var created = await _userManager.CreateAsync(user, request.Password).ConfigureAwait(false);
-        if (!created.Succeeded)
-        {
-            return Result<AcceptedInvitationDto>.Failure(created.ToError(UserErrors.SaveFailed));
-        }
-
-        var role = await _userManager.AddToRoleAsync(user, Roles.User).ConfigureAwait(false);
-        if (!role.Succeeded)
-        {
-            await _userManager.DeleteAsync(user).ConfigureAwait(false);
-            return Result<AcceptedInvitationDto>.Failure(role.ToError(UserErrors.RoleAssignmentFailed));
-        }
-
-        var accepted = invitation.Accept(user.Id, now);
-        if (accepted.IsFailure)
-        {
-            await _userManager.DeleteAsync(user).ConfigureAwait(false);
-            return Result<AcceptedInvitationDto>.Failure(accepted.Error);
-        }
-
-        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        await _legal.RecordAsync(user.Id, legal.Value, cancellationToken).ConfigureAwait(false);
-
         user.RecordSignIn(now);
-        await _userManager.UpdateAsync(user).ConfigureAwait(false);
+        var acceptance = new AcceptedInvitationDto(user.Id, user.Email!, invitation.InvitedByUserId,
+            invitation.GroupIds, invitation.OrganizationIds);
+        var persisted = await _acceptance.PersistAsync(acceptance, SaveAccountAsync, cancellationToken).ConfigureAwait(false);
+        if (persisted.IsFailure)
+        {
+            return Result<AcceptedInvitationDto>.Failure(persisted.Error);
+        }
+
         await _signInManager.SignInAsync(user, isPersistent: false).ConfigureAwait(false);
 
         await _audit.RecordAsync(
@@ -437,12 +423,33 @@ internal sealed class IdentityInvitationService : IInvitationService
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return Result<AcceptedInvitationDto>.Success(new AcceptedInvitationDto(
-            user.Id,
-            user.Email!,
-            invitation.InvitedByUserId,
-            invitation.GroupIds,
-            invitation.OrganizationIds));
+        await persisted.Value(cancellationToken).ConfigureAwait(false);
+        return Result<AcceptedInvitationDto>.Success(acceptance);
+
+        async Task<Result> SaveAccountAsync(CancellationToken cancellation)
+        {
+            var created = await _userManager.CreateAsync(user, request.Password).ConfigureAwait(false);
+            if (!created.Succeeded)
+            {
+                return Result.Failure(created.ToError(UserErrors.SaveFailed));
+            }
+
+            var role = await _userManager.AddToRoleAsync(user, Roles.User).ConfigureAwait(false);
+            if (!role.Succeeded)
+            {
+                return Result.Failure(role.ToError(UserErrors.RoleAssignmentFailed));
+            }
+
+            var accepted = invitation.Accept(user.Id, now);
+            if (accepted.IsFailure)
+            {
+                return accepted;
+            }
+
+            await _dbContext.SaveChangesAsync(cancellation).ConfigureAwait(false);
+            await _legal.RecordAsync(user.Id, legal.Value, cancellation).ConfigureAwait(false);
+            return Result.Success();
+        }
     }
 
     /// <summary>The invitation behind a token, while it can still be accepted.</summary>
