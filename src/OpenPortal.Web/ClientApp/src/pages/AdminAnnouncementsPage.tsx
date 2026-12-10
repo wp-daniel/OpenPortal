@@ -36,6 +36,7 @@ import { fromLocalInput, toLocalInput } from '@/lib/dateInput'
 import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError } from '@/lib/forms'
 import { matchesSearch } from '@/lib/tableFilter'
+import { translationFields } from '@/lib/translationFields'
 
 const SEVERITIES: readonly AnnouncementSeverity[] = ['info', 'warning', 'maintenance']
 const AUDIENCES: readonly AnnouncementAudience[] = ['everyone', 'signed_in']
@@ -289,14 +290,7 @@ function AnnouncementForm({
   const [startsAt, setStartsAt] = useState(toLocalInput(announcement?.startsAtUtc))
   const [endsAt, setEndsAt] = useState(toLocalInput(announcement?.endsAtUtc))
   const [dismissible, setDismissible] = useState(announcement?.dismissible ?? true)
-  const [texts, setTexts] = useState<Record<string, { title: string; body: string }>>(() =>
-    Object.fromEntries(
-      languages.map(({ code }) => {
-        const text = announcement?.texts.find((candidate) => candidate.language === code)
-        return [code, { title: text?.title ?? '', body: text?.body ?? '' }]
-      }),
-    ),
-  )
+  const [texts, setTexts] = useState(() => translationFields(languages, announcement?.texts))
   const [tab, setTab] = useState(defaultLanguage)
   const [errors, setErrors] = useState<{ texts?: string; window?: string }>({})
 
