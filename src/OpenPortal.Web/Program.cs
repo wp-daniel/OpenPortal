@@ -102,6 +102,7 @@ builder.Services.AddOpenPortalLocalization(builder.Configuration);
 builder.Services.AddSingleton<ICurrentUser, HttpContextCurrentUser>();
 builder.Services.AddScoped<IUserAdministrationAuthorization, UserAdministrationAuthorization>();
 builder.Services.AddScoped<IOrganizationInvitationAuthorization, OrganizationInvitationAuthorization>();
+builder.Services.AddScoped<IInvitationAcceptance, InvitationAcceptance>();
 
 // Organization domains are verified through their DNS (a TXT record), read over DNS-over-HTTPS.
 builder.Services.AddOpenPortalOrganizations(builder.Configuration);
