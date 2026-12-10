@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -10,8 +11,7 @@ namespace OpenPortal.Client;
 /// <see cref="OpenPortalClientOptions.AnnounceIntervalMinutes"/>. The first announcement of a new client id
 /// makes it appear in the portal as "waiting for approval"; later ones are the heartbeat behind "last seen".
 /// <para>
-/// A portal that is down or refuses the announcement is logged and retried at the next interval; it never
-/// stops the application.
+/// A failed announcement or unexpected response is logged and retried at the next interval.
 /// </para>
 /// </summary>
 internal sealed partial class OpenPortalAnnouncementService : BackgroundService
@@ -99,12 +99,23 @@ internal sealed partial class OpenPortalAnnouncementService : BackgroundService
             if (response.IsSuccessStatusCode)
             {
                 var result = await response.Content.ReadFromJsonAsync<AnnouncementResult>(cancellationToken).ConfigureAwait(false);
-                LogAnnounced(_logger, options.ClientId, result?.Status ?? "unknown");
+                if (string.IsNullOrWhiteSpace(result?.Status))
+                {
+                    LogUnexpectedResponse(_logger, options.ClientId);
+                }
+                else
+                {
+                    LogAnnounced(_logger, options.ClientId, result.Status);
+                }
             }
             else
             {
                 LogRefused(_logger, options.ClientId, (int)response.StatusCode);
             }
+        }
+        catch (JsonException)
+        {
+            LogUnexpectedResponse(_logger, options.ClientId);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
         {
@@ -128,6 +139,9 @@ internal sealed partial class OpenPortalAnnouncementService : BackgroundService
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OpenPortal: the portal refused the announcement of {ClientId} with HTTP {StatusCode}.")]
     private static partial void LogRefused(ILogger logger, string clientId, int statusCode);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "OpenPortal: the portal returned an unexpected response to the announcement of {ClientId}.")]
+    private static partial void LogUnexpectedResponse(ILogger logger, string clientId);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "OpenPortal: the portal at {Authority} could not be reached.")]
     private static partial void LogUnreachable(ILogger logger, Exception exception, string authority);
