@@ -52,7 +52,8 @@ export function AccountPage() {
   const { user, session } = useSession()
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  const [tab, setTab] = useTabParam(ACCOUNT_TABS)
+  const tokensEnabled = session.features.personalAccessTokens
+  const [tab, setTab] = useTabParam(tokensEnabled ? ACCOUNT_TABS_WITH_TOKENS : ACCOUNT_TABS)
 
   const profile = useQuery({
     queryKey: ['account-profile'],
@@ -81,7 +82,7 @@ export function AccountPage() {
             <KeyRound />
             {t('account.tab.requests')}
           </TabsTrigger>
-          {session.features.personalAccessTokens && (
+          {tokensEnabled && (
             <TabsTrigger value="tokens">
               <KeySquare />
               {t('account.tab.tokens')}
@@ -139,9 +140,11 @@ export function AccountPage() {
           <MyAccessRequestsSection />
         </TabsContent>
 
-        <TabsContent value="tokens" className="space-y-6 pt-4">
-          {session.features.personalAccessTokens && <TokensSection />}
-        </TabsContent>
+        {tokensEnabled && (
+          <TabsContent value="tokens" className="space-y-6 pt-4">
+            <TokensSection />
+          </TabsContent>
+        )}
 
         <TabsContent value="privacy" className="space-y-6 pt-4">
           <PrivacySection />
@@ -155,7 +158,8 @@ export function AccountPage() {
   )
 }
 
-const ACCOUNT_TABS = ['profile', 'security', 'organizations', 'requests', 'tokens', 'privacy', 'details'] as const
+const ACCOUNT_TABS = ['profile', 'security', 'organizations', 'requests', 'privacy', 'details'] as const
+const ACCOUNT_TABS_WITH_TOKENS = [...ACCOUNT_TABS, 'tokens'] as const
 
 /** Read-only facts about the account that the user cannot edit here. */
 function AccountDetails({ user, profile }: { user: SessionUser | null; profile: AccountProfile | undefined }) {
