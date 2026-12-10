@@ -78,8 +78,13 @@ export function AdminGroupsPage() {
     placeholderData: (previous) => previous,
   })
 
+  const lastPage = groups.data ? Math.max(1, Math.ceil(groups.data.totalCount / PAGE_SIZE)) : page
+  if (!groups.isPlaceholderData && page > lastPage) {
+    setPage(lastPage)
+  }
+
   const visibleGroups = groups.data?.items ?? []
-  const nothingAtAll = groups.data !== undefined && groups.data.totalCount === 0 && term === ''
+  const nothingAtAll = !groups.isPlaceholderData && groups.data?.totalCount === 0 && term === ''
 
   function changeSearch(value: string) {
     setSearch(value)
@@ -128,7 +133,9 @@ export function AdminGroupsPage() {
             resultCount={groups.data.totalCount}
           />
           {visibleGroups.length === 0 ? (
-            <p className="text-muted-foreground py-6 text-center text-sm">{t('table.noResults')}</p>
+            groups.isPlaceholderData ? <LoadingState /> : (
+              <p className="text-muted-foreground py-6 text-center text-sm">{t('table.noResults')}</p>
+            )
           ) : (
           <div className="overflow-x-auto">
             <Table>
