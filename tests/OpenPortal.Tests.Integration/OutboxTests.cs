@@ -1,8 +1,11 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using OpenPortal.Notifications.Domain;
+using OpenPortal.Notifications.Infrastructure.Configuration;
 using OpenPortal.Notifications.Infrastructure.Persistence;
 using OpenPortal.SharedKernel.Messaging;
 using OpenPortal.SharedKernel.Time;
@@ -11,6 +14,18 @@ namespace OpenPortal.Tests.Integration;
 
 public sealed class OutboxTests(OpenPortalFactory factory) : IClassFixture<OpenPortalFactory>
 {
+    [Theory]
+    [InlineData("0", 1)]
+    [InlineData("-5", 1)]
+    [InlineData("25", 25)]
+    public async Task Outbox_batch_size_is_always_positive(string configured, int expected)
+    {
+        await using var host = factory.WithWebHostBuilder(builder => builder.UseSetting("Outbox:BatchSize", configured));
+
+        var options = host.Services.GetRequiredService<IOptions<OutboxOptions>>().Value;
+        options.BatchSize.ShouldBe(expected);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
