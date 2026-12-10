@@ -233,6 +233,23 @@ async function loadLanguages(): Promise<{ defaultLanguage: string; languages: re
 
 let initialising: Promise<void> | null = null
 
+function retryInitialMessages(language: string, delayMs = 1_000): void {
+  window.setTimeout(async () => {
+    if (state.language !== language || cache.has(language)) {
+      return
+    }
+
+    try {
+      const messages = await loadMessages(language)
+      if (state.language === language) {
+        publish(buildState({ ...state, messages }))
+      }
+    } catch {
+      retryInitialMessages(language, Math.min(delayMs * 2, 30_000))
+    }
+  }, delayMs)
+}
+
 /** Loads the offered languages and the initial language. Safe to call more than once. */
 export function initialise(): Promise<void> {
   initialising ??= (async () => {
@@ -253,7 +270,8 @@ export function initialise(): Promise<void> {
     try {
       messages = await loadMessages(language)
     } catch {
-      // Same: render with an empty catalog rather than a blank screen.
+      // Keep the shell visible while the catalog is retried in the background.
+      retryInitialMessages(language)
     }
 
     publish(buildState({ ready: true, language, languages, defaultLanguage, messages }))
