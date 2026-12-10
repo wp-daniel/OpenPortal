@@ -1,6 +1,6 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { lazy, Suspense } from 'react'
-import { RouterProvider, createBrowserRouter } from 'react-router-dom'
+import { Fragment, lazy, Suspense, type PropsWithChildren } from 'react'
+import { RouterProvider, createBrowserRouter, useLocation } from 'react-router-dom'
 import { ApiError } from '@/api/client'
 import type { Crumb, RouteHandle } from '@/components/AppBreadcrumbs'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
@@ -106,6 +106,12 @@ const queryClient = new QueryClient({
 const crumbs = (...steps: Crumb[]): RouteHandle => ({ crumbs: steps })
 const page = (key: string, ...steps: Crumb[]): RouteHandle => ({ crumbs: steps, page: key })
 
+/** A new link to the same list starts with that link's filters instead of the previous visit's state. */
+function AdminList({ children }: PropsWithChildren) {
+  const { key } = useLocation()
+  return <Fragment key={key}>{children}</Fragment>
+}
+
 const router = createBrowserRouter([
   {
     errorElement: <ErrorBoundary />,
@@ -182,16 +188,16 @@ const router = createBrowserRouter([
                       {
                         handle: crumbs({ labelKey: 'nav.identity' }),
                         children: [
-                          { path: 'admin/users', element: <AdminUsersPage />, handle: page('users', { labelKey: 'nav.users' }) },
+                          { path: 'admin/users', element: <AdminList><AdminUsersPage /></AdminList>, handle: page('users', { labelKey: 'nav.users' }) },
                           {
                             path: 'admin/invitations',
                             element: <AdminInvitationsPage />,
                             handle: page('users.invite', { labelKey: 'nav.invitations' }),
                           },
-                          { path: 'admin/groups', element: <AdminGroupsPage />, handle: page('groups', { labelKey: 'nav.groups' }) },
+                          { path: 'admin/groups', element: <AdminList><AdminGroupsPage /></AdminList>, handle: page('groups', { labelKey: 'nav.groups' }) },
                           {
                             path: 'admin/organizations',
-                            element: <AdminOrganizationsPage />,
+                            element: <AdminList><AdminOrganizationsPage /></AdminList>,
                             handle: page('organizations', { labelKey: 'nav.organizations' }),
                           },
                           { path: 'admin/access', element: <AdminAccessPage />, handle: page('access', { labelKey: 'nav.access' }) },
