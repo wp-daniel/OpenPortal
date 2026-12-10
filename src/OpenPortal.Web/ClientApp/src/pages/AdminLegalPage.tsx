@@ -34,6 +34,7 @@ import { formatDate } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError } from '@/lib/forms'
+import { translationFields } from '@/lib/translationFields'
 
 const KINDS: readonly LegalDocumentKind[] = ['privacy', 'terms']
 
@@ -314,14 +315,7 @@ function LegalDocumentForm({
   const kind = editing.mode === 'edit' ? editing.document.kind : editing.kind
 
   const [requiresAcceptance, setRequiresAcceptance] = useState(source?.requiresAcceptance ?? true)
-  const [texts, setTexts] = useState<Record<string, { title: string; body: string }>>(() =>
-    Object.fromEntries(
-      languages.map(({ code }) => {
-        const text = source?.texts.find((candidate) => candidate.language === code)
-        return [code, { title: text?.title ?? '', body: text?.body ?? '' }]
-      }),
-    ),
-  )
+  const [texts, setTexts] = useState(() => translationFields(languages, source?.texts))
   const [tab, setTab] = useState(defaultLanguage)
   const [preview, setPreview] = useState(false)
   const [error, setError] = useState<string>()
