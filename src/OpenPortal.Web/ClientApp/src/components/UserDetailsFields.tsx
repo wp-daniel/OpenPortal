@@ -97,39 +97,41 @@ function AddressFields({
 }) {
   const { t } = useI18n()
   const country = isCountryCode(values.country) ? values.country.toUpperCase() : null
-  const postalCode = useDebounced(values.postalCode.trim().toUpperCase(), 400)
-  // The lookup a city was filled from, so clearing the city afterwards is respected.
-  const filledFrom = useRef<string | null>(null)
+  const postalCode = values.postalCode.trim().toUpperCase()
+  const debouncedPostalCode = useDebounced(postalCode, 400)
+  const lookupMatchesInput = country !== null && postalCode.length >= 3 && postalCode === debouncedPostalCode
+  // A city choice, including clearing the field, is respected for the current address.
+  const cityChosenFor = useRef<string | null>(null)
 
   const lookup = useQuery({
-    queryKey: geoKeys.postalCode(country ?? '', postalCode),
-    queryFn: ({ signal }) => geoApi.postalCode(country!, postalCode, signal),
-    enabled: country !== null && postalCode.length >= 3,
+    queryKey: geoKeys.postalCode(country ?? '', debouncedPostalCode),
+    queryFn: ({ signal }) => geoApi.postalCode(country!, debouncedPostalCode, signal),
+    enabled: lookupMatchesInput,
     staleTime: Infinity,
     retry: false,
   })
 
-  const lookedUp = country !== null && postalCode.length >= 3 ? lookup.data : undefined
+  const lookedUp = lookupMatchesInput ? lookup.data : undefined
   const places = lookedUp?.places ?? []
   const lookupKey = `${country}:${postalCode}`
 
   const onlyCity = places.length === 1 ? places[0].city : null
 
   useEffect(() => {
-    if (onlyCity !== null && values.city.trim() === '' && filledFrom.current !== lookupKey) {
-      filledFrom.current = lookupKey
+    if (onlyCity !== null && values.city.trim() === '' && cityChosenFor.current !== lookupKey) {
+      cityChosenFor.current = lookupKey
       onChange('city', onlyCity)
     }
   }, [onlyCity, values.city, lookupKey, onChange])
 
   let postalHint: string | undefined
-  if (lookup.isFetching) {
+  if (lookupMatchesInput && lookup.isFetching) {
     postalHint = t('address.postalCode.looking')
   } else if (places.length === 1) {
     postalHint = [places[0].city, places[0].region].filter(Boolean).join(' · ')
   } else if (places.length > 1) {
     postalHint = t('address.postalCode.many', { count: places.length })
-  } else if (lookedUp?.available && postalCode.length >= 3) {
+  } else if (lookedUp?.available) {
     postalHint = t('address.postalCode.unknown')
   }
 
@@ -167,6 +169,7 @@ function AddressFields({
           postalCode={postalCode}
           postalPlaces={places}
           onChange={(city, place) => {
+            cityChosenFor.current = lookupKey
             onChange('city', city)
 
             if (place?.postalCode && values.postalCode.trim() === '') {
