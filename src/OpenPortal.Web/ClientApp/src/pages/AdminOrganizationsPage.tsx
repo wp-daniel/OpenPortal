@@ -83,8 +83,13 @@ export function AdminOrganizationsPage() {
     placeholderData: (previous) => previous,
   })
 
+  const lastPage = organizations.data ? Math.max(1, Math.ceil(organizations.data.totalCount / PAGE_SIZE)) : page
+  if (!organizations.isPlaceholderData && page > lastPage) {
+    setPage(lastPage)
+  }
+
   const visible = organizations.data?.items ?? []
-  const nothingAtAll = organizations.data !== undefined && organizations.data.totalCount === 0 && term === ''
+  const nothingAtAll = !organizations.isPlaceholderData && organizations.data?.totalCount === 0 && term === ''
 
   function changeSearch(value: string) {
     setSearch(value)
@@ -143,7 +148,9 @@ export function AdminOrganizationsPage() {
               resultCount={organizations.data.totalCount}
             />
             {visible.length === 0 ? (
-              <p className="text-muted-foreground py-6 text-center text-sm">{t('table.noResults')}</p>
+              organizations.isPlaceholderData ? <LoadingState /> : (
+                <p className="text-muted-foreground py-6 text-center text-sm">{t('table.noResults')}</p>
+              )
             ) : (
               <div className="overflow-x-auto">
                 <Table>
