@@ -58,13 +58,15 @@ internal sealed class WebhookDirectory : IWebhookDirectory
 {
     private readonly AccessDbContext _db;
     private readonly AccessQueries _queries;
+    private readonly GroupGraph _graph;
     private readonly WebhookSecretProtector _protector;
     private readonly IClock _clock;
 
-    public WebhookDirectory(AccessDbContext db, AccessQueries queries, WebhookSecretProtector protector, IClock clock)
+    public WebhookDirectory(AccessDbContext db, AccessQueries queries, GroupGraph graph, WebhookSecretProtector protector, IClock clock)
     {
         _db = db;
         _queries = queries;
+        _graph = graph;
         _protector = protector;
         _clock = clock;
     }
@@ -76,14 +78,15 @@ internal sealed class WebhookDirectory : IWebhookDirectory
         return await TargetsAsync(application => applicationIds.Contains(application.Id), eventType, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<IReadOnlyList<WebhookTarget>> ForGroupAsync(Guid groupId, string eventType, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<WebhookTarget>> ForGroupAsync(Guid groupId, string eventType, CancellationToken cancellationToken)
     {
+        var groups = await _graph.AncestorsAndSelfAsync([groupId], cancellationToken).ConfigureAwait(false);
         var now = _clock.UtcNow;
         var applicationIds = _db.GroupGrants
-            .Where(grant => grant.GroupId == groupId && (grant.ExpiresAtUtc == null || grant.ExpiresAtUtc > now))
+            .Where(grant => groups.Contains(grant.GroupId) && (grant.ExpiresAtUtc == null || grant.ExpiresAtUtc > now))
             .Select(grant => grant.ApplicationId);
 
-        return TargetsAsync(application => applicationIds.Contains(application.Id), eventType, cancellationToken);
+        return await TargetsAsync(application => applicationIds.Contains(application.Id), eventType, cancellationToken).ConfigureAwait(false);
     }
 
     public Task<IReadOnlyList<WebhookTarget>> ForApplicationAsync(string clientId, string eventType, CancellationToken cancellationToken) =>
