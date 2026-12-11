@@ -243,7 +243,8 @@ internal sealed class GroupService : IGroupService
         Guid groupId,
         Guid userId,
         CancellationToken cancellationToken,
-        DateTimeOffset? expiresAtUtc = null)
+        DateTimeOffset? expiresAtUtc = null,
+        bool updateExistingExpiry = true)
     {
         if (expiresAtUtc is { } end && end <= _clock.UtcNow)
         {
@@ -270,15 +271,14 @@ internal sealed class GroupService : IGroupService
 
         var wasMember = group.Members.Any(member => member.UserId == userId);
 
-        if (group.AddMember(userId, _clock.UtcNow, expiresAtUtc) && wasMember)
+        var changed = (!wasMember || updateExistingExpiry) && group.AddMember(userId, _clock.UtcNow, expiresAtUtc);
+        if (changed)
         {
-            // Only the end of the membership changed.
             await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
-        else if (!wasMember)
-        {
-            await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
+        if (!wasMember)
+        {
             await _audit.RecordAsync(
                     AuditEvent.Succeeded(
                         AccessAuditActions.GroupMemberAdded,
