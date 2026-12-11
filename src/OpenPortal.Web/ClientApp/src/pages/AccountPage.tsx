@@ -12,7 +12,7 @@ import { FormField } from '@/components/FormField'
 import { PageHeader } from '@/components/PageHeader'
 import { PrivacySection } from '@/components/PrivacySection'
 import { Section } from '@/components/Section'
-import { LoadingState } from '@/components/StatePanels'
+import { ErrorPanel, LoadingState } from '@/components/StatePanels'
 import { TokensSection } from '@/components/TokensSection'
 import { PasskeysSection } from '@/components/PasskeysSection'
 import { SessionsSection } from '@/components/SessionsSection'
@@ -31,6 +31,7 @@ import { notify } from '@/hooks/useToast'
 import { formatDate } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 import { EXTERNAL_LOGINS_KEY, useExternalLogins } from '@/lib/externalLogins'
+import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError, serverFieldErrors, zodFieldErrors } from '@/lib/forms'
 import { describePasswordPolicy, newPasswordSchema } from '@/lib/passwordPolicy'
 import {
@@ -101,6 +102,13 @@ export function AccountPage() {
 
         <TabsContent value="profile" className="space-y-6 pt-4">
           {profile.isPending && <LoadingState />}
+          {profile.isError && (
+            <ErrorPanel
+              message={describeError(profile.error)}
+              traceId={traceIdOf(profile.error)}
+              onRetry={() => void profile.refetch()}
+            />
+          )}
 
           {profile.data && (
             <>
