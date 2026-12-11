@@ -15,7 +15,7 @@ namespace OpenPortal.Web.Persistence.Migrations.Notifications
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("OpenPortal.Notifications.Domain.Announcement", b =>
                 {
@@ -183,6 +183,12 @@ namespace OpenPortal.Web.Persistence.Migrations.Notifications
             modelBuilder.Entity("OpenPortal.Notifications.Domain.NotificationPreference", b =>
                 {
                     b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("DigestCursorAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("DigestCursorNotificationId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Email")

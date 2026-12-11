@@ -17,7 +17,7 @@ namespace OpenPortal.Migrations.PostgreSql.Notifications
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -188,6 +188,12 @@ namespace OpenPortal.Migrations.PostgreSql.Notifications
             modelBuilder.Entity("OpenPortal.Notifications.Domain.NotificationPreference", b =>
                 {
                     b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DigestCursorAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DigestCursorNotificationId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Email")

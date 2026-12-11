@@ -36,8 +36,14 @@ public sealed class NotificationPreference
 
     public EmailDelivery Email { get; private set; }
 
-    /// <summary>The cutoff of the last queued digest or the date the user enabled digests.</summary>
+    /// <summary>When the last digest was queued, or when the user enabled digests.</summary>
     public DateTimeOffset? LastDigestAtUtc { get; private set; }
+
+    /// <summary>The last included notice's time when unread notices remain beyond the batch limit.</summary>
+    public DateTimeOffset? DigestCursorAtUtc { get; private set; }
+
+    /// <summary>Distinguishes notices created at the cursor time.</summary>
+    public Guid? DigestCursorNotificationId { get; private set; }
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
@@ -66,6 +72,8 @@ public sealed class NotificationPreference
         if (email == EmailDelivery.DailyDigest)
         {
             LastDigestAtUtc = now;
+            DigestCursorAtUtc = null;
+            DigestCursorNotificationId = null;
         }
 
         Email = email;

@@ -1,12 +1,15 @@
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using OpenPortal.Notifications.Domain;
 using OpenPortal.Notifications.Infrastructure.Persistence;
+using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Email;
 
 namespace OpenPortal.Tests.Integration;
@@ -111,6 +114,66 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
     }
 
     [Fact]
+    public async Task The_next_daily_digest_includes_notices_beyond_the_batch_limit_once()
+    {
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("digest-overflow"), Scenario.Password);
+        var clock = new DigestClock();
+        await using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IEmailSender>(_mail);
+            services.Replace(ServiceDescriptor.Singleton<IClock>(clock));
+        }));
+
+        var start = clock.UtcNow.AddHours(-25);
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            db.NotificationPreferences.Add(new NotificationPreference(user.Id, EmailDelivery.DailyDigest, start));
+            db.Notifications.Add(Notice("before-enrollment", start.AddHours(-1)));
+            db.Notifications.Add(Notice(BatchLabel(0), start.AddHours(1)));
+            for (var index = 1; index <= 50; index++)
+            {
+                // Multiple notices share the timestamp at the batch boundary.
+                db.Notifications.Add(Notice(BatchLabel(index), start.AddHours(2)));
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        await SendDigestsAsync(host);
+        var initial = Digests().Single();
+        Enumerable.Range(0, 51).Count(index => initial.TextBody.Contains(BatchLabel(index), StringComparison.Ordinal)).ShouldBe(50);
+        await SendDigestsAsync(host);
+        Digests().Length.ShouldBe(1);
+
+        clock.UtcNow = clock.UtcNow.AddHours(25);
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            db.Notifications.Add(Notice("from-the-next-window", clock.UtcNow.AddHours(-1)));
+            await db.SaveChangesAsync();
+        }
+
+        await SendDigestsAsync(host);
+        var digests = Digests();
+        digests.Length.ShouldBe(2);
+        digests[1].TextBody.ShouldContain("from-the-next-window");
+        digests.ShouldNotContain(message => message.TextBody.Contains("before-enrollment", StringComparison.Ordinal));
+        for (var index = 0; index <= 50; index++)
+        {
+            digests.Count(message => message.TextBody.Contains(BatchLabel(index), StringComparison.Ordinal)).ShouldBe(1, BatchLabel(index));
+        }
+
+        Notification Notice(string label, DateTimeOffset created) => Notification.Create(
+            Guid.NewGuid(), user.Id, "organization.joined", JsonSerializer.Serialize(new { organization = label }), null, created).Value;
+
+        EmailMessage[] Digests() => _mail.Messages.Where(message => message.To == user.Email
+            && message.Subject.Contains("notification", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+        static string BatchLabel(int index) => $"digest-overflow-{index:D2}-notice";
+    }
+
+    [Fact]
     public async Task A_failed_digest_enqueue_keeps_the_checkpoint_and_retries_the_unread_notifications()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory, _host);
@@ -171,6 +234,11 @@ public sealed class NotificationEmailTests : IClassFixture<OpenPortalFactory>, I
 
             return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
+    }
+
+    private sealed class DigestClock : IClock
+    {
+        public DateTimeOffset UtcNow { get; set; } = new(DateTime.UtcNow.Date, TimeSpan.Zero);
     }
 
     private async Task ChooseAsync(TestUser user, string email)
