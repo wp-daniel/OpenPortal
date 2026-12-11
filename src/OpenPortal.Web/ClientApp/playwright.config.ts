@@ -39,6 +39,8 @@ export default defineConfig({
       IdentityModule__Cookie__RequireSecure: 'false',
       Oidc__UseEphemeralKeys: 'true',
       Outbox__DispatchInline: 'true',
+      Email__From: 'portal@example.test',
+      Email__PickupDirectory: join(state, 'mail'),
       BootstrapAdmin__Enabled: 'true',
       BootstrapAdmin__Email: 'browser-admin@example.test',
       BootstrapAdmin__Password: 'Portal-Browser-9',

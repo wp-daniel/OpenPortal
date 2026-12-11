@@ -99,6 +99,9 @@ public sealed class OutboxQuery
 
     public string? Type { get; init; }
 
+    [StringLength(256)]
+    public string? Search { get; init; }
+
     [Range(1, int.MaxValue)]
     public int Page { get; init; } = 1;
 

@@ -26,6 +26,44 @@ public sealed class OutboxTests(OpenPortalFactory factory) : IClassFixture<OpenP
         options.BatchSize.ShouldBe(expected);
     }
 
+    [Fact]
+    public async Task Outbox_search_matches_older_messages_before_paging()
+    {
+        var (admin, _) = await Scenario.AdminAsync(factory);
+        using var client = admin;
+        var now = DateTimeOffset.UtcNow;
+        var oldest = OutboxMessage.Create(Guid.NewGuid(), "test-email", "{}", "first%recipient@example.test", now).Value;
+        oldest.MarkAttemptFailed("SMTP rejected recipient", now, maxAttempts: 1, permanent: true);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<NotificationsDbContext>();
+            db.OutboxMessages.Add(oldest);
+            for (var index = 1; index <= 50; index++)
+            {
+                var created = now.AddSeconds(index);
+                var message = OutboxMessage.Create(Guid.NewGuid(), "test-email", "{}", $"first{index}recipient@example.test", created).Value;
+                message.MarkDelivered(created);
+                db.OutboxMessages.Add(message);
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var secondPage = await Scenario.GetJsonAsync(client, "/api/admin/outbox?type=test-email&page=2");
+        secondPage.GetProperty("items").GetArrayLength().ShouldBe(1);
+        secondPage.GetProperty("items")[0].GetProperty("id").GetGuid().ShouldBe(oldest.Id);
+
+        var byRecipient = await Scenario.GetJsonAsync(client, "/api/admin/outbox?search=%20FIRST%25RECIPIENT%20");
+        byRecipient.GetProperty("total").GetInt32().ShouldBe(1);
+        byRecipient.GetProperty("items")[0].GetProperty("id").GetGuid().ShouldBe(oldest.Id);
+
+        var byError = await Scenario.GetJsonAsync(client, "/api/admin/outbox?status=failed&search=REJECTED");
+        byError.GetProperty("total").GetInt32().ShouldBe(1);
+        var delivered = await Scenario.GetJsonAsync(client, "/api/admin/outbox?status=delivered&search=TEST-EMAIL");
+        delivered.GetProperty("total").GetInt32().ShouldBe(50);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

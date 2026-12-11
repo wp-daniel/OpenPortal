@@ -37,8 +37,12 @@ export const settingsApi = {
 
 /** The delivery queue: emails and calls to applications waiting, delivered or failed. */
 export const outboxApi = {
-  list: (status: OutboxStatus | '', signal?: AbortSignal) =>
-    api.get<OutboxPage>(`/api/admin/outbox?pageSize=50${status ? `&status=${status}` : ''}`, signal),
+  list: (query: { page: number; pageSize: number; status: OutboxStatus | ''; search: string }, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) })
+    if (query.status) params.set('status', query.status)
+    if (query.search) params.set('search', query.search)
+    return api.get<OutboxPage>(`/api/admin/outbox?${params}`, signal)
+  },
   retry: (id: string) => api.post<OutboxMessage>(`/api/admin/outbox/${id}/retry`),
   retryFailed: () => api.post<{ count: number }>('/api/admin/outbox/retry-failed'),
   remove: (id: string) => api.delete<void>(`/api/admin/outbox/${id}`),

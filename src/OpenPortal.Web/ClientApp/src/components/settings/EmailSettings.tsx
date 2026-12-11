@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { outboxApi, settingsApi } from '@/api/settings'
 import type { MailSecurity, MailServerRequest, MailSettings, MailTestResult, OutboxStatus } from '@/api/types'
 import { FormField } from '@/components/FormField'
+import { ListPager } from '@/components/ListPager'
 import { Section } from '@/components/Section'
 import { EmptyState, ErrorPanel, LoadingState } from '@/components/StatePanels'
 import { FilterSelect, TableToolbar } from '@/components/TableToolbar'
@@ -15,15 +16,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useDebounced } from '@/hooks/useDebounced'
 import { notify } from '@/hooks/useToast'
 import { formatDate } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 import { describeError, traceIdOf } from '@/lib/errors'
 import { reportFormError, serverFieldErrors } from '@/lib/forms'
-import { matchesSearch } from '@/lib/tableFilter'
 
 const EMAIL_SETTINGS_KEY = ['admin-settings-email'] as const
 const OUTBOX_KEY = ['admin-outbox'] as const
+const OUTBOX_PAGE_SIZE = 50
 const SECURITY_OPTIONS: readonly MailSecurity[] = ['auto', 'starttls', 'ssl', 'none']
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -278,11 +280,18 @@ function OutboxPanel() {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<OutboxStatus | ''>('')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const term = useDebounced(search.trim())
   const queue = useQuery({
-    queryKey: [...OUTBOX_KEY, status],
-    queryFn: ({ signal }) => outboxApi.list(status, signal),
+    queryKey: [...OUTBOX_KEY, status, term, page],
+    queryFn: ({ signal }) => outboxApi.list({ status, search: term, page, pageSize: OUTBOX_PAGE_SIZE }, signal),
     refetchInterval: 15_000,
   })
+
+  const lastPage = queue.data ? Math.max(1, Math.ceil(queue.data.total / OUTBOX_PAGE_SIZE)) : page
+  if (page > lastPage) {
+    setPage(lastPage)
+  }
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: OUTBOX_KEY })
 
@@ -311,7 +320,7 @@ function OutboxPanel() {
   })
 
   const summary = queue.data?.summary
-  const items = (queue.data?.items ?? []).filter((message) => matchesSearch(search, message.description, message.type, message.lastError))
+  const items = queue.data?.items ?? []
 
   return (
     <Section
@@ -342,18 +351,25 @@ function OutboxPanel() {
 
         <TableToolbar
           search={search}
-          onSearchChange={setSearch}
+          onSearchChange={(value) => {
+            setSearch(value)
+            setPage(1)
+          }}
           filtersActive={search !== '' || status !== ''}
           onReset={() => {
             setSearch('')
             setStatus('')
+            setPage(1)
           }}
-          resultCount={queue.data ? items.length : undefined}
+          resultCount={queue.data?.total}
         >
           <FilterSelect
             label={t('outbox.status')}
             value={status}
-            onChange={(value) => setStatus(value as OutboxStatus | '')}
+            onChange={(value) => {
+              setStatus(value as OutboxStatus | '')
+              setPage(1)
+            }}
             options={(['pending', 'failed', 'delivered'] as const).map((value) => ({ value, label: t(`outbox.statuses.${value}`) }))}
           />
         </TableToolbar>
@@ -428,6 +444,15 @@ function OutboxPanel() {
               </TableBody>
             </Table>
           </div>
+        )}
+        {queue.data && term === search.trim() && (
+          <ListPager
+            page={page}
+            pageSize={OUTBOX_PAGE_SIZE}
+            totalCount={queue.data.total}
+            onPageChange={setPage}
+            label={t('outbox.title')}
+          />
         )}
       </div>
     </Section>
