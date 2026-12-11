@@ -273,6 +273,7 @@ export interface ApplicationSummary {
   /** Where the portal posts logout tokens when a user signs out; null for none. */
   readonly backChannelLogoutUri: string | null
   readonly announcedBackChannelLogoutUri: string | null
+  readonly announcedBackChannelLogoutRemoval: boolean
   /** Where the portal posts the events the application subscribed to; null for none. */
   readonly webhookUrl: string | null
   readonly webhookEvents: readonly string[] | null

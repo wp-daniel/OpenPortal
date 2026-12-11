@@ -292,7 +292,8 @@ internal static class AccessMapping
         application.AccessRequestApproverGroupId,
         application.ApiAudience,
         application.RequireMultiFactor,
-        application.UseSessionLogout);
+        application.UseSessionLogout,
+        application.AnnouncedBackChannelLogoutRemoval);
 
     public static string ToContract(this OrganizationMode mode) => mode switch
     {

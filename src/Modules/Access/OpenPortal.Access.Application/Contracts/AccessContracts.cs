@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace OpenPortal.Access.Application.Contracts;
 
@@ -9,7 +10,7 @@ namespace OpenPortal.Access.Application.Contracts;
 /// <summary>An application as the administrator sees it.</summary>
 /// <param name="Status"><c>pending</c>, <c>active</c> or <c>disabled</c>.</param>
 /// <param name="Source"><c>manual</c> or <c>announced</c>.</param>
-/// <param name="HasManifestChanges">The application proposed redirect URIs that differ from the ones in force.</param>
+/// <param name="HasManifestChanges">The application proposed URI changes.</param>
 /// <param name="UserCount">Users granted access directly.</param>
 /// <param name="GroupCount">Groups granted access.</param>
 /// <param name="Roles">The roles the application understands.</param>
@@ -55,7 +56,8 @@ public sealed record ApplicationDto(
     Guid? AccessRequestApproverGroupId = null,
     string? ApiAudience = null,
     bool RequireMultiFactor = false,
-    bool UseSessionLogout = false);
+    bool UseSessionLogout = false,
+    bool AnnouncedBackChannelLogoutRemoval = false);
 
 /// <summary>A new webhook signing secret (<c>whsec_…</c>), shown once.</summary>
 public sealed record WebhookSecretDto(string Secret);
@@ -191,8 +193,23 @@ public sealed record ApplicationManifest(
     IReadOnlyList<string>? RedirectUris,
     IReadOnlyList<string>? PostLogoutRedirectUris,
     string? Version,
-    IReadOnlyList<ApplicationRoleDto>? Roles = null,
-    string? BackChannelLogoutUri = null);
+    IReadOnlyList<ApplicationRoleDto>? Roles = null)
+{
+    private string? _backChannelLogoutUri;
+
+    public string? BackChannelLogoutUri
+    {
+        get => _backChannelLogoutUri;
+        init
+        {
+            _backChannelLogoutUri = value;
+            BackChannelLogoutUriSpecified = true;
+        }
+    }
+
+    [JsonIgnore]
+    public bool BackChannelLogoutUriSpecified { get; private init; }
+}
 
 /// <param name="Status">The application's status after the announcement, so it can log "waiting for approval".</param>
 public sealed record AnnouncementResultDto(string ClientId, string Status);

@@ -17,7 +17,7 @@ namespace OpenPortal.Migrations.PostgreSql.Access
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -266,6 +266,9 @@ namespace OpenPortal.Migrations.PostgreSql.Access
                         .HasColumnType("boolean");
 
                     b.Property<bool>("AllowDeviceFlow")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("AnnouncedBackChannelLogoutRemoval")
                         .HasColumnType("boolean");
 
                     b.Property<string>("AnnouncedBackChannelLogoutUri")

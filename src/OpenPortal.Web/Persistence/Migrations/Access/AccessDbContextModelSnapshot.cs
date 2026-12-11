@@ -15,7 +15,7 @@ namespace OpenPortal.Web.Persistence.Migrations.Access
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.14");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication<System.Guid>", b =>
                 {
@@ -261,6 +261,9 @@ namespace OpenPortal.Web.Persistence.Migrations.Access
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("AllowDeviceFlow")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AnnouncedBackChannelLogoutRemoval")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("AnnouncedBackChannelLogoutUri")
