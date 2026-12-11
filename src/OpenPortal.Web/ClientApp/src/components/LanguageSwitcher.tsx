@@ -12,6 +12,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { SESSION_QUERY_KEY, useSession } from '@/hooks/useSession'
+import { notify } from '@/hooks/useToast'
+import { currentLanguage } from '@/i18n/store'
 import { useI18n } from '@/i18n/useI18n'
 
 /**
@@ -28,21 +30,22 @@ export function LanguageSwitcher({ className }: { className?: string }) {
 
   const save = useMutation({
     mutationFn: (code: string) => accountApi.updateLanguage(code),
+    scope: { id: 'profile-language' },
     // The session carries the saved language, so refresh it; the global MutationCache handler toasts a
     // failure, and the UI language has already changed, which is the right outcome even if saving failed.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY }),
+    onSuccess: (_profile, code) => {
+      if (currentLanguage() === code) {
+        return queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY })
+      }
+    },
   })
 
   function choose(code: string) {
-    if (code === language) {
-      return
-    }
-
-    void setLanguage(code).then(() => {
-      if (user) {
+    void setLanguage(code).then((applied) => {
+      if (applied && user) {
         save.mutate(code)
       }
-    })
+    }).catch((error: unknown) => notify.fromError(error, t('clientError.actionFailed')))
   }
 
   return (
@@ -58,9 +61,9 @@ export function LanguageSwitcher({ className }: { className?: string }) {
       <DropdownMenuContent align="end" className="min-w-40">
         <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">{t('language.label')}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup value={language} onValueChange={choose}>
+        <DropdownMenuRadioGroup value={language}>
           {languages.map((entry) => (
-            <DropdownMenuRadioItem key={entry.code} value={entry.code} lang={entry.code}>
+            <DropdownMenuRadioItem key={entry.code} value={entry.code} lang={entry.code} onSelect={() => choose(entry.code)}>
               {entry.name}
             </DropdownMenuRadioItem>
           ))}
