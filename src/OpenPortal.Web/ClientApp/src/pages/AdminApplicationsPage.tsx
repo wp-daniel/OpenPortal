@@ -368,9 +368,11 @@ export function AdminApplicationsPage() {
   )
 }
 
-/** Redirect URIs in force versus the ones the application last announced. */
+/** URIs in force versus the ones the application last announced. */
 function ManifestDiff({ application }: { application: ApplicationSummary }) {
   const { t } = useI18n()
+  const callbackChanged = (application.announcedBackChannelLogoutUri !== null || application.announcedBackChannelLogoutRemoval)
+    && application.announcedBackChannelLogoutUri !== application.backChannelLogoutUri
 
   return (
     <div className="grid gap-2 text-left text-xs">
@@ -390,6 +392,21 @@ function ManifestDiff({ application }: { application: ApplicationSummary }) {
           ))}
         </ul>
       </div>
+      {callbackChanged && (
+        <div>
+          <div className="text-foreground font-medium">{t('applications.form.backChannelLogoutUri')}</div>
+          <dl className="grid gap-1">
+            <div>
+              <dt>{t('applications.manifest.current')}</dt>
+              <dd className="font-mono break-all">{application.backChannelLogoutUri ?? '—'}</dd>
+            </div>
+            <div>
+              <dt>{t('applications.manifest.announced')}</dt>
+              <dd className="font-mono break-all">{application.announcedBackChannelLogoutUri ?? t('common.delete')}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
     </div>
   )
 }

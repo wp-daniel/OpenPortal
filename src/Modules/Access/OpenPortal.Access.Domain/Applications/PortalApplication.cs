@@ -116,6 +116,9 @@ public sealed class PortalApplication
     /// <summary>The back-channel logout URI the application last proposed. Applied only by an administrator.</summary>
     public string? AnnouncedBackChannelLogoutUri { get; private set; }
 
+    /// <summary>The application explicitly proposed removing the back-channel logout endpoint.</summary>
+    public bool AnnouncedBackChannelLogoutRemoval { get; private set; }
+
     /// <summary>Confidential (with a secret) or public (PKCE only). Chosen at registration, never changed.</summary>
     public ApplicationClientType ClientType { get; private set; }
 
@@ -265,7 +268,7 @@ public sealed class PortalApplication
         && (((AnnouncedRedirectUris.Count > 0 || AnnouncedPostLogoutRedirectUris.Count > 0)
                 && (!AnnouncedRedirectUris.SequenceEqual(RedirectUris, StringComparer.Ordinal)
                     || !AnnouncedPostLogoutRedirectUris.SequenceEqual(PostLogoutRedirectUris, StringComparer.Ordinal)))
-            || (AnnouncedBackChannelLogoutUri is not null
+            || ((AnnouncedBackChannelLogoutUri is not null || AnnouncedBackChannelLogoutRemoval)
                 && !string.Equals(AnnouncedBackChannelLogoutUri, BackChannelLogoutUri, StringComparison.Ordinal)));
 
     /// <summary>Registers an application on an administrator's behalf. It is active immediately.</summary>
@@ -371,7 +374,7 @@ public sealed class PortalApplication
     /// redirect sign-ins anywhere.
     /// </para>
     /// </summary>
-    public Result RecordAnnouncement(ApplicationDetails details, string? version, DateTimeOffset now)
+    public Result RecordAnnouncement(ApplicationDetails details, string? version, DateTimeOffset now, bool removeBackChannelLogoutUri = false)
     {
         ArgumentNullException.ThrowIfNull(details);
 
@@ -387,14 +390,19 @@ public sealed class PortalApplication
             return Result.Failure(validatedVersion.Error);
         }
 
+        var proposedBackChannel = validated.Value.BackChannelLogoutUri is not null || removeBackChannelLogoutUri;
         if (Status == ApplicationStatus.Pending)
         {
-            Apply(validated.Value);
+            Apply(proposedBackChannel ? validated.Value : validated.Value with { BackChannelLogoutUri = BackChannelLogoutUri });
         }
 
         AnnouncedRedirectUris = validated.Value.RedirectUris;
         AnnouncedPostLogoutRedirectUris = validated.Value.PostLogoutRedirectUris;
-        AnnouncedBackChannelLogoutUri = validated.Value.BackChannelLogoutUri;
+        if (proposedBackChannel)
+        {
+            AnnouncedBackChannelLogoutUri = validated.Value.BackChannelLogoutUri;
+            AnnouncedBackChannelLogoutRemoval = AnnouncedBackChannelLogoutUri is null;
+        }
         Version = validatedVersion.Value;
         LastSeenAtUtc = now;
 
@@ -676,7 +684,15 @@ public sealed class PortalApplication
             PostLogoutRedirectUris = AnnouncedPostLogoutRedirectUris;
         }
 
-        BackChannelLogoutUri = AnnouncedBackChannelLogoutUri ?? BackChannelLogoutUri;
+        if (AnnouncedBackChannelLogoutRemoval)
+        {
+            BackChannelLogoutUri = null;
+            UseSessionLogout = false;
+        }
+        else if (AnnouncedBackChannelLogoutUri is not null)
+        {
+            BackChannelLogoutUri = AnnouncedBackChannelLogoutUri;
+        }
         UpdatedAtUtc = now;
 
         return Result.Success();

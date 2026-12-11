@@ -105,7 +105,8 @@ internal sealed class ApplicationAnnouncementService : IApplicationAnnouncementS
         }
         else
         {
-            var recorded = application.RecordAnnouncement(details, manifest.Version, now);
+            var removeBackChannel = manifest.BackChannelLogoutUriSpecified && manifest.BackChannelLogoutUri is null;
+            var recorded = application.RecordAnnouncement(details, manifest.Version, now, removeBackChannel);
             if (recorded.IsFailure)
             {
                 return Result<AnnouncementResultDto>.Failure(recorded.Error);

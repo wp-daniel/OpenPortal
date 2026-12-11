@@ -197,6 +197,62 @@ public sealed class AccessTests : IClassFixture<OpenPortalFactory>
         denied.Headers.Location!.OriginalString.ShouldStartWith("/access-denied?app=");
     }
 
+    [Fact]
+    public async Task An_explicit_null_callback_proposes_removal_until_an_administrator_applies_it()
+    {
+        using var admin = await AdminAsync();
+        using var http = _factory.CreateClient();
+        var clientId = NewClientId();
+        const string callback = "https://app.example.com/signout-backchannel";
+        using var created = await admin.PostAsync("/api/admin/applications", new
+        {
+            clientId,
+            displayName = "Callback proposal",
+            baseUrl = "https://app.example.com",
+            redirectUris = new[] { RedirectUri },
+            backChannelLogoutUri = callback,
+            useSessionLogout = true,
+        });
+        var application = (await Scenario.JsonAsync(created, HttpStatusCode.Created)).GetProperty("application");
+        var path = $"/api/admin/applications/{application.GetProperty("id").GetGuid()}";
+        var manifest = new Dictionary<string, object?>
+        {
+            ["clientId"] = clientId,
+            ["displayName"] = "Callback proposal",
+            ["baseUrl"] = "https://app.example.com",
+            ["redirectUris"] = new[] { RedirectUri },
+        };
+
+        await SendManifestAsync();
+        var legacy = await Scenario.GetJsonAsync(admin, path);
+        legacy.GetProperty("backChannelLogoutUri").GetString().ShouldBe(callback);
+        legacy.GetProperty("hasManifestChanges").GetBoolean().ShouldBeFalse();
+
+        manifest["backChannelLogoutUri"] = null;
+        await SendManifestAsync();
+        var proposed = await Scenario.GetJsonAsync(admin, path);
+        proposed.GetProperty("backChannelLogoutUri").GetString().ShouldBe(callback);
+        proposed.GetProperty("hasManifestChanges").GetBoolean().ShouldBeTrue();
+        proposed.GetProperty("announcedBackChannelLogoutRemoval").GetBoolean().ShouldBeTrue();
+
+        using var applied = await admin.PostAsync($"{path}/apply-manifest");
+        var updated = await Scenario.JsonAsync(applied, HttpStatusCode.OK);
+        updated.GetProperty("backChannelLogoutUri").ValueKind.ShouldBe(JsonValueKind.Null);
+        updated.GetProperty("useSessionLogout").GetBoolean().ShouldBeFalse();
+        updated.GetProperty("hasManifestChanges").GetBoolean().ShouldBeFalse();
+
+        async Task SendManifestAsync()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/apps/announce")
+            {
+                Content = JsonContent.Create(manifest),
+            };
+            request.Headers.Add(ApplicationAnnouncementsController.ProvisioningKeyHeader, OpenPortalFactory.ProvisioningKey);
+            using var announced = await http.SendAsync(request);
+            announced.StatusCode.ShouldBe(HttpStatusCode.OK, await announced.Content.ReadAsStringAsync());
+        }
+    }
+
     // -----------------------------------------------------------------------
     // OpenID Connect.
     // -----------------------------------------------------------------------
