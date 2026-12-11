@@ -17,11 +17,13 @@ import { reportFormError } from '@/lib/forms'
  */
 export function AvatarUpload({
   user,
+  confirmedAt,
   upload,
   remove,
   onChanged,
 }: {
   user: AvatarUser
+  confirmedAt?: number
   upload: (image: Blob) => Promise<void>
   remove: () => Promise<void>
   onChanged?: () => void
@@ -31,8 +33,12 @@ export function AvatarUpload({
   const hintId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const objectUrl = useRef<string | null>(null)
-  // undefined: show what the server has; null: removed here; string: uploaded here.
-  const [preview, setPreview] = useState<string | null | undefined>(undefined)
+  const [preview, setPreview] = useState<{
+    src: string | null
+    userId: string
+    stamp: string | null
+    confirmedAt?: number
+  }>()
   const [problem, setProblem] = useState<string>()
   const [dragging, setDragging] = useState(false)
 
@@ -42,13 +48,27 @@ export function AvatarUpload({
     }
   }, [])
 
+  const overwritten = preview && (preview.userId !== user.id ||
+    preview.stamp !== user.avatarUpdatedAtUtc || preview.confirmedAt !== confirmedAt)
+  if (overwritten) {
+    setPreview(undefined)
+  }
+  const previewSrc = overwritten ? undefined : preview?.src
+
+  useEffect(() => {
+    if (previewSrc === undefined && objectUrl.current) {
+      URL.revokeObjectURL(objectUrl.current)
+      objectUrl.current = null
+    }
+  }, [previewSrc])
+
   function showPreview(next: Blob | null) {
     if (objectUrl.current) {
       URL.revokeObjectURL(objectUrl.current)
     }
 
     objectUrl.current = next ? URL.createObjectURL(next) : null
-    setPreview(objectUrl.current)
+    setPreview({ src: objectUrl.current, userId: user.id, stamp: user.avatarUpdatedAtUtc, confirmedAt })
   }
 
   const save = useMutation({
@@ -85,7 +105,7 @@ export function AvatarUpload({
   })
 
   const busy = save.isPending || clear.isPending
-  const hasPicture = preview === undefined ? user.avatarUpdatedAtUtc !== null : preview !== null
+  const hasPicture = previewSrc === undefined ? user.avatarUpdatedAtUtc !== null : previewSrc !== null
 
   function choose(file: File | undefined) {
     if (!file || busy) {
@@ -117,7 +137,7 @@ export function AvatarUpload({
 
   return (
     <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-      <UserAvatar user={user} src={preview} className="size-20 text-lg" />
+      <UserAvatar user={user} src={previewSrc} className="size-20 text-lg" />
 
       <div
         onDragOver={onDragOver}
