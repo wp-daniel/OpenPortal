@@ -3,6 +3,12 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using OpenPortal.Access.Application.Abstractions;
+using OpenPortal.Access.Domain.Applications;
+using OpenPortal.Access.Domain.Grants;
+using OpenPortal.Access.Infrastructure.Persistence;
+using OpenPortal.SharedKernel.Time;
 using OpenPortal.Web.Webhooks;
 
 namespace OpenPortal.Tests.Integration;
@@ -83,6 +89,40 @@ public sealed class WebhookTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task Group_webhook_recipients_require_an_unexpired_grant()
+    {
+        var now = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+        await using var host = _host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.Replace(ServiceDescriptor.Singleton<IClock>(new WebhookClock(now)))));
+        using var admin = (await Scenario.AdminAsync(_factory, host)).Client;
+        var group = await Scenario.CreateGroupAsync(admin);
+        string[] events = [WebhookEventTypes.GroupMemberAdded, WebhookEventTypes.GroupMemberRemoved];
+
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AccessDbContext>();
+        var expected = new List<string>();
+        foreach (var expiry in new DateTimeOffset?[] { null, now.AddMinutes(1), now, now.AddMinutes(-1) })
+        {
+            var (application, clientId, _) = await ApplicationWithWebhookAsync(admin, events);
+            var grant = new ApplicationGroupGrant(application, group, now.AddHours(-1));
+            grant.SetExpiry(expiry);
+            db.GroupGrants.Add(grant);
+            if (expiry is null || expiry > now)
+            {
+                expected.Add(clientId);
+            }
+        }
+
+        await db.SaveChangesAsync();
+        var directory = scope.ServiceProvider.GetRequiredService<IWebhookDirectory>();
+        foreach (var eventType in events)
+        {
+            var targets = await directory.ForGroupAsync(group, eventType, CancellationToken.None);
+            targets.Select(target => target.ClientId).Order(StringComparer.Ordinal).ShouldBe(expected.Order(StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task An_administrator_can_send_a_test_event()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory, _host);
@@ -128,6 +168,11 @@ public sealed class WebhookTests : IClassFixture<OpenPortalFactory>
         secret.ShouldStartWith("whsec_");
 
         return (applicationId, clientId, secret);
+    }
+
+    private sealed class WebhookClock(DateTimeOffset utcNow) : IClock
+    {
+        public DateTimeOffset UtcNow { get; } = utcNow;
     }
 
     /// <summary>What the portal posted to applications, with its headers; answers 200.</summary>
