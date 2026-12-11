@@ -146,6 +146,36 @@ public sealed class UserExchangeTests(OpenPortalFactory factory) : IClassFixture
     }
 
     [Fact]
+    public async Task Bulk_add_keeps_existing_group_membership_expiry()
+    {
+        using var admin = (await Scenario.AdminAsync(factory)).Client;
+        var existing = await factory.CreateUserAsync(Scenario.UniqueEmail("bulk-expiring-member"), Scenario.Password);
+        var newcomer = await factory.CreateUserAsync(Scenario.UniqueEmail("bulk-new-member"), Scenario.Password);
+        var groupId = await Scenario.CreateGroupAsync(admin);
+        var expiry = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(10), TimeSpan.Zero);
+        var path = $"/api/admin/groups/{groupId}/members/{existing.Id}";
+        using (var created = await admin.PutAsync(path, new { expiresAtUtc = expiry }))
+        {
+            created.StatusCode.ShouldBe(HttpStatusCode.OK);
+        }
+
+        var added = await BulkAsync(admin, new { action = "add_to_group", userIds = new[] { existing.Id, newcomer.Id }, groupId });
+        added.GetArrayLength().ShouldBe(2);
+        added.EnumerateArray().ShouldAllBe(result => result.GetProperty("succeeded").GetBoolean());
+        var group = await Scenario.GetJsonAsync(admin, $"/api/admin/groups/{groupId}");
+        group.GetProperty("members").EnumerateArray().Select(member => member.GetProperty("id").GetGuid()).ShouldContain(newcomer.Id);
+        var expiries = group.GetProperty("memberExpiries");
+        expiries.TryGetProperty(existing.Id.ToString(), out var existingExpiry).ShouldBeTrue();
+        existingExpiry.GetDateTimeOffset().ShouldBe(expiry);
+        expiries.TryGetProperty(newcomer.Id.ToString(), out _).ShouldBeFalse();
+
+        // The individual membership editor can still deliberately clear an expiry.
+        using var cleared = await admin.PutAsync(path, new { expiresAtUtc = (DateTimeOffset?)null });
+        var updated = await Scenario.JsonAsync(cleared, HttpStatusCode.OK);
+        updated.GetProperty("memberExpiries").TryGetProperty(existing.Id.ToString(), out _).ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Bulk_actions_report_each_account_and_respect_the_usual_checks()
     {
         var (admin, adminUser) = await Scenario.AdminAsync(factory);

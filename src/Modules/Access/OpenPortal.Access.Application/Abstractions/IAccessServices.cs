@@ -60,8 +60,9 @@ public interface IGroupService
     /// <summary>Deletes the group and its grants. Its members keep any access they hold another way.</summary>
     Task<Result> DeleteAsync(Guid groupId, CancellationToken cancellationToken);
 
-    /// <summary>Adds a member. Adding an existing member succeeds and changes nothing.</summary>
-    Task<Result<GroupDetailDto>> AddMemberAsync(Guid groupId, Guid userId, CancellationToken cancellationToken, DateTimeOffset? expiresAtUtc = null);
+    /// <summary>Adds a member and optionally updates the expiry of an existing membership.</summary>
+    Task<Result<GroupDetailDto>> AddMemberAsync(
+        Guid groupId, Guid userId, CancellationToken cancellationToken, DateTimeOffset? expiresAtUtc = null, bool updateExistingExpiry = true);
 
     /// <summary>Puts <paramref name="childGroupId"/> inside the group: its members get what the group is given.</summary>
     Task<Result<GroupDetailDto>> AddSubgroupAsync(Guid groupId, Guid childGroupId, CancellationToken cancellationToken);

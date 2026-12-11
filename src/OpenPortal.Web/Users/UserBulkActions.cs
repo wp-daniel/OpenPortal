@@ -77,7 +77,7 @@ public sealed class UserBulkActions
             UserBulkActionNames.Delete => userId => _eraser.DeleteAsync(userId, cancellationToken),
             UserBulkActionNames.SignOut => SignOutAsync,
             UserBulkActionNames.AddToGroup when request.GroupId is { } groupId =>
-                async userId => await _groups.AddMemberAsync(groupId, userId, cancellationToken).ConfigureAwait(false),
+                async userId => await _groups.AddMemberAsync(groupId, userId, cancellationToken, updateExistingExpiry: false).ConfigureAwait(false),
             UserBulkActionNames.RemoveFromGroup when request.GroupId is { } groupId =>
                 async userId => await _groups.RemoveMemberAsync(groupId, userId, cancellationToken).ConfigureAwait(false),
             _ => null,
