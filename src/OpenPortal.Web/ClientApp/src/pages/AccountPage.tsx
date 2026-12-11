@@ -107,6 +107,7 @@ export function AccountPage() {
               <Section title={t('avatar.title')} description={t('account.avatarDescription')}>
                 <AvatarUpload
                   user={profile.data}
+                  confirmedAt={profile.dataUpdatedAt}
                   upload={accountApi.uploadAvatar}
                   remove={accountApi.removeAvatar}
                   // The session carries the stamp the sidebar's picture is versioned by.
