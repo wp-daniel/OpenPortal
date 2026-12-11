@@ -151,6 +151,7 @@ internal sealed partial class NotificationDigestService : BackgroundService
     /// <summary>The job's name in the job list (Administration → System).</summary>
     public const string JobName = "notifications.digest";
 
+    private const int BatchSize = 50;
     private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
     private readonly IJobRegistry _jobs;
@@ -193,19 +194,31 @@ internal sealed partial class NotificationDigestService : BackgroundService
 
         var candidates = await db.NotificationPreferences.AsNoTracking()
             .Where(row => row.Email == EmailDelivery.DailyDigest && (row.LastDigestAtUtc == null || row.LastDigestAtUtc <= due))
-            .Select(row => new { row.UserId, row.LastDigestAtUtc, row.UpdatedAtUtc })
+            .Select(row => new { row.UserId, row.LastDigestAtUtc, row.UpdatedAtUtc, row.DigestCursorAtUtc, row.DigestCursorNotificationId })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
         var sent = 0;
         foreach (var candidate in candidates)
         {
-            var since = candidate.LastDigestAtUtc ?? candidate.UpdatedAtUtc;
-            var unread = await db.Notifications.AsNoTracking()
+            var eligible = db.Notifications.AsNoTracking()
                 .Where(row => row.RecipientId == candidate.UserId && row.ReadAtUtc == null && !row.IsSecurity
-                    && row.CreatedAtUtc > since && row.CreatedAtUtc <= now)
-                .OrderByDescending(row => row.CreatedAtUtc)
-                .Take(50)
+                    && row.CreatedAtUtc <= now);
+            if (candidate.DigestCursorAtUtc is { } cursorAt && candidate.DigestCursorNotificationId is { } cursorId)
+            {
+                eligible = eligible.Where(row => row.CreatedAtUtc > cursorAt
+                    || (row.CreatedAtUtc == cursorAt && row.Id.CompareTo(cursorId) > 0));
+            }
+            else
+            {
+                var since = candidate.LastDigestAtUtc ?? candidate.UpdatedAtUtc;
+                eligible = eligible.Where(row => row.CreatedAtUtc > since);
+            }
+
+            var unread = await eligible
+                .OrderBy(row => row.CreatedAtUtc)
+                .ThenBy(row => row.Id)
+                .Take(BatchSize + 1)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
 
@@ -214,6 +227,17 @@ internal sealed partial class NotificationDigestService : BackgroundService
                 continue;
             }
 
+            DateTimeOffset? nextCursorAt = null;
+            Guid? nextCursorId = null;
+            if (unread.Count > BatchSize)
+            {
+                unread.RemoveAt(BatchSize);
+                nextCursorAt = unread[^1].CreatedAtUtc;
+                nextCursorId = unread[^1].Id;
+            }
+
+            // Select oldest first so a steady stream of new notices cannot starve the backlog.
+            unread.Reverse();
             var draft = await mailer.CreateDraftAsync(
                     candidate.UserId,
                     unread.Select(row => new NotificationMailItem(row.Type, Parameters(row.Parameters), row.Link, row.CreatedAtUtc)).ToList(),
@@ -230,8 +254,11 @@ internal sealed partial class NotificationDigestService : BackgroundService
             {
                 var claimed = await db.NotificationPreferences
                     .Where(row => row.UserId == candidate.UserId && row.Email == EmailDelivery.DailyDigest
-                        && row.LastDigestAtUtc == candidate.LastDigestAtUtc)
-                    .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.LastDigestAtUtc, now), cancellationToken)
+                        && row.LastDigestAtUtc == candidate.LastDigestAtUtc && row.UpdatedAtUtc == candidate.UpdatedAtUtc)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(row => row.LastDigestAtUtc, now)
+                        .SetProperty(row => row.DigestCursorAtUtc, nextCursorAt)
+                        .SetProperty(row => row.DigestCursorNotificationId, nextCursorId), cancellationToken)
                     .ConfigureAwait(false);
                 if (claimed == 0)
                 {
