@@ -232,6 +232,7 @@ async function loadLanguages(): Promise<{ defaultLanguage: string; languages: re
 }
 
 let initialising: Promise<void> | null = null
+let latestLanguageRequest = 0
 
 function retryInitialMessages(language: string, delayMs = 1_000): void {
   window.setTimeout(async () => {
@@ -284,18 +285,29 @@ export function initialise(): Promise<void> {
  * Switches the UI language. Resolves once the new strings are in, so the UI changes in one step instead of
  * flashing keys. An unknown code falls back to the default language rather than breaking the page.
  */
-export async function setLanguage(code: string): Promise<void> {
+export async function setLanguage(code: string): Promise<boolean> {
+  const request = ++latestLanguageRequest
   await initialise()
 
   const { languages, defaultLanguage } = state
   const target = findLanguage(languages, code) ?? findLanguage(languages, defaultLanguage) ?? languages[0]?.code ?? 'en'
 
-  if (target === state.language) {
-    return
+  if (request !== latestLanguageRequest || target === state.language) {
+    return false
   }
 
-  const messages = await loadMessages(target)
+  const messages = await loadMessages(target).catch((error: unknown) => {
+    if (request === latestLanguageRequest) {
+      throw error
+    }
+
+    return null
+  })
+  if (request !== latestLanguageRequest || messages === null) {
+    return false
+  }
 
   writeStored(target)
   publish(buildState({ ready: true, language: target, languages, defaultLanguage, messages }))
+  return true
 }

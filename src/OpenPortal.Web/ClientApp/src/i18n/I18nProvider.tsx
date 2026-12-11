@@ -48,7 +48,9 @@ export function LanguageSync() {
     }
 
     if (profileLanguage !== null) {
-      void setLanguage(profileLanguage)
+      if (profileLanguage !== language) {
+        void setLanguage(profileLanguage)
+      }
     } else {
       adopt.mutate(language)
     }
