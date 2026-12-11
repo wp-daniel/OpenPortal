@@ -86,7 +86,8 @@ function ScheduleForm({
   )
   const [interval, setInterval] = useState(String(schedule?.intervalDays ?? 30))
   const [due, setDue] = useState(String(schedule?.dueDays ?? 7))
-  const [next, setNext] = useState(toLocalInput(schedule?.nextRunAtUtc))
+  const initialNext = toLocalInput(schedule?.nextRunAtUtc)
+  const [next, setNext] = useState(initialNext)
   const applications = useQuery({
     queryKey: accessKeys.applications,
     queryFn: ({ signal }) => applicationsApi.list(signal),
@@ -104,7 +105,8 @@ function ScheduleForm({
       ownerGroupId,
       intervalDays: Number(interval),
       dueDays: Number(due),
-      nextRunAtUtc: fromLocalInput(next),
+      // The server keeps its current next run when the editor leaves the date alone.
+      nextRunAtUtc: next === initialNext ? null : fromLocalInput(next),
     }),
     onSuccess: done,
   })
