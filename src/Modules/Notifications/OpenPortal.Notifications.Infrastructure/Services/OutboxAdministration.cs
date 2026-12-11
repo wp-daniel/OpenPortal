@@ -65,12 +65,23 @@ internal sealed class OutboxAdministration : IOutboxAdministration
             messages = messages.Where(message => message.Type == type);
         }
 
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            var term = search.ToUpperInvariant();
+            messages = messages.Where(message =>
+                message.Type.ToUpper().Contains(term)
+                || (message.Description != null && (message.Description.Contains(search) || message.Description.ToUpper().Contains(term)))
+                || (message.LastError != null && (message.LastError.Contains(search) || message.LastError.ToUpper().Contains(term))));
+        }
+
         var total = await messages.CountAsync(cancellationToken).ConfigureAwait(false);
         var pageSize = Math.Clamp(query.PageSize, 1, 200);
         var page = Math.Max(1, query.Page);
 
         var items = await messages
             .OrderByDescending(message => message.CreatedAtUtc)
+            .ThenBy(message => message.Id)
             .Skip(PageOffset.From(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken)
