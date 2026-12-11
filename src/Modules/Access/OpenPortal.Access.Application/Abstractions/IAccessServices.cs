@@ -491,7 +491,7 @@ public interface IWebhookDirectory
     /// <summary>Active applications the user can open that subscribe to <paramref name="eventType"/>.</summary>
     Task<IReadOnlyList<WebhookTarget>> ForUserAsync(Guid userId, string eventType, CancellationToken cancellationToken);
 
-    /// <summary>Active applications the group has been given that subscribe to <paramref name="eventType"/>.</summary>
+    /// <summary>Active applications with an unexpired grant to the group or an ancestor that subscribe to <paramref name="eventType"/>.</summary>
     Task<IReadOnlyList<WebhookTarget>> ForGroupAsync(Guid groupId, string eventType, CancellationToken cancellationToken);
 
     /// <summary>The application itself, when it subscribes to <paramref name="eventType"/>.</summary>

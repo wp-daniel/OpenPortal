@@ -123,6 +123,57 @@ public sealed class WebhookTests : IClassFixture<OpenPortalFactory>
     }
 
     [Fact]
+    public async Task Subgroup_membership_events_reach_applications_granted_to_ancestor_groups_once()
+    {
+        using var admin = (await Scenario.AdminAsync(_factory, _host)).Client;
+        var user = await _factory.CreateUserAsync(Scenario.UniqueEmail("nested-webhook-member"), Scenario.Password);
+        var root = await Scenario.CreateGroupAsync(admin);
+        var parent = await Scenario.CreateGroupAsync(admin);
+        var subgroup = await Scenario.CreateGroupAsync(admin);
+        var sibling = await Scenario.CreateGroupAsync(admin);
+        await NestAsync(root, parent);
+        await NestAsync(parent, subgroup);
+        await NestAsync(parent, sibling);
+
+        string[] events = [WebhookEventTypes.GroupMemberAdded, WebhookEventTypes.GroupMemberRemoved];
+        var (inherited, inheritedClient, _) = await ApplicationWithWebhookAsync(admin, events);
+        var (overlapping, overlappingClient, _) = await ApplicationWithWebhookAsync(admin, events);
+        var (unrelated, _, _) = await ApplicationWithWebhookAsync(admin, events);
+        await GrantAsync(inherited, root);
+        await GrantAsync(overlapping, parent);
+        await GrantAsync(overlapping, subgroup);
+        await GrantAsync(unrelated, sibling);
+
+        var memberPath = $"/api/admin/groups/{subgroup}/members/{user.Id}";
+        using var added = await admin.PutAsync(memberPath, new { });
+        added.StatusCode.ShouldBe(HttpStatusCode.OK, await added.Content.ReadAsStringAsync());
+        using var removed = await admin.DeleteAsync(memberPath);
+        removed.StatusCode.ShouldBe(HttpStatusCode.OK, await removed.Content.ReadAsStringAsync());
+
+        var delivered = _hooks.Received.Select(received => JsonSerializer.Deserialize<JsonElement>(received.Body)).ToList();
+        foreach (var eventType in events)
+        {
+            var membershipEvents = delivered.Where(body => body.GetProperty("type").GetString() == eventType).ToList();
+            membershipEvents.Select(body => body.GetProperty("application").GetString()).Order(StringComparer.Ordinal)
+                .ShouldBe(new[] { inheritedClient, overlappingClient }.Order(StringComparer.Ordinal));
+            membershipEvents.ShouldAllBe(body =>
+                body.GetProperty("data").GetProperty("details").GetProperty("groupId").GetGuid() == subgroup);
+        }
+
+        async Task NestAsync(Guid ancestor, Guid child)
+        {
+            using var response = await admin.PutAsync($"/api/admin/groups/{ancestor}/subgroups/{child}", new { });
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        }
+
+        async Task GrantAsync(Guid application, Guid group)
+        {
+            using var response = await admin.PutAsync($"/api/admin/access/applications/{application}/groups/{group}", new { });
+            response.StatusCode.ShouldBe(HttpStatusCode.NoContent, await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
     public async Task An_administrator_can_send_a_test_event()
     {
         var (admin, _) = await Scenario.AdminAsync(_factory, _host);

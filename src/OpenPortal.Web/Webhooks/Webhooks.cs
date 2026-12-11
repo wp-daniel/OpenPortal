@@ -70,7 +70,7 @@ public sealed partial class WebhookAuditTrail : IAuditTrail
         /// <summary>The application named by the event's <c>clientId</c> detail.</summary>
         Application,
 
-        /// <summary>The applications the group named by the <c>groupId</c> detail has been given.</summary>
+        /// <summary>The applications granted to the group named by the <c>groupId</c> detail or an ancestor.</summary>
         Group,
     }
 
