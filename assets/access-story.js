@@ -11,7 +11,7 @@
   const shots = [...story.querySelectorAll('.access-shot')];
   const cameras = [...story.querySelectorAll('.access-camera')];
   const outlines = [...story.querySelectorAll('.access-focus')];
-  const copies = [...story.querySelectorAll('.access-copy')];
+  const scenes = [...story.querySelectorAll('.access-scene')];
 
   gsap.matchMedia().add({
     motion: '(min-height: 600px) and (prefers-reduced-motion: no-preference)',
@@ -73,21 +73,31 @@
     story.classList.add('is-immersive');
     measure();
     const wide = { x: () => (width - imageWidth) / 2, y: 0, scale: 1 };
-    gsap.set(shots.slice(1), { autoAlpha: 0 });
-    gsap.set(copies, { opacity: 0, y: 16 });
+    // Let each change finish in real time, even if scrolling stops at a cut.
+    let current = -1;
+    function selectScene(time) {
+      const next = time < .15 ? -1 : time < .415 ? 0 : time < .675 ? 1 : 2;
+      if (current === next) return;
+      current = next;
+      scenes.forEach((scene, i) => {
+        scene.classList.toggle('is-current', i === next);
+        scene.classList.toggle('is-past', i < next);
+      });
+    }
     outlines.forEach((outline, i) => {
       const { left, top, width, height } = regions[i];
       gsap.set(outline, { left: `${left * 100}%`, top: `${top * 100}%`, width: `${width * 100}%`, height: `${height * 100}%` });
     });
 
     const timeline = gsap.timeline({
+      onUpdate() { selectScene(this.time()); },
       defaults: { ease: 'sine.inOut' },
       scrollTrigger: {
         id: 'access-passage',
         trigger: story,
         start: () => 'top ' + headerHeight + 'px',
         end: () => '+=' + distance,
-        scrub: .28,
+        scrub: .38,
         invalidateOnRefresh: true,
         onRefreshInit: measure,
       },
@@ -104,22 +114,9 @@
         .to(outlines[index], { opacity: 1, duration: duration * .31 }, start + duration * .58);
     }
 
-    function changeView(from, to, start) {
-      const close = start + .022;
-      const cut = close + .049;
-      const full = 'inset(0% 0% 0% 0% round 14px)';
-      const narrow = 'inset(42% 14% 42% 14% round 9px)';
-      timeline.to(copies[from], { opacity: 0, y: -10, duration: .044 }, start)
-        .to(outlines[from], { opacity: 0, duration: .038 }, start)
-        .to(cameras[from], { ...wide, duration: .105, ease: 'power2.inOut' }, start)
-        .fromTo(shots[from], { clipPath: full }, {
-          clipPath: narrow, duration: .049, ease: 'power2.in', immediateRender: false,
-        }, close)
-        .set(shots[from], { autoAlpha: 0 }, cut)
-        .set(shots[to], { autoAlpha: 1, clipPath: narrow }, cut)
-        .to(shots[to], { clipPath: full, duration: .054, ease: 'power2.out' }, cut)
-        .set(shots[to], { clipPath: 'none' }, cut + .054)
-        .to(copies[to], { opacity: 1, y: 0, duration: .052 }, cut + .004);
+    function pullBack(index, start) {
+      timeline.to(outlines[index], { opacity: 0, duration: .038 }, start)
+        .to(cameras[index], { ...wide, duration: .095 }, start);
     }
 
     timeline.set(cameras, wide, 0)
@@ -127,13 +124,12 @@
         y: () => entryY, scale: compact ? .91 : .79,
         transformPerspective: 1500, rotationX: compact ? 4 : 9, rotationY: compact ? 0 : -5,
       }, { y: 0, scale: 1, rotationX: 0, rotationY: 0, duration: .194, ease: 'power2.inOut' }, 0)
-      .to(heading, { opacity: 0, y: -52, scale: .94, duration: .091, ease: 'sine.inOut' }, .006)
-      .to(copies[0], { opacity: 1, y: 0, duration: .064 }, .136);
+      .to(heading, { opacity: 0, y: -52, scale: .94, duration: .091, ease: 'sine.inOut' }, .006);
 
     focusOn(0, .174, .134);
-    changeView(0, 1, .354);
+    pullBack(0, .354);
     focusOn(1, .423, .141);
-    changeView(1, 2, .61);
+    pullBack(1, .61);
     focusOn(2, .69, .148);
 
     timeline.to(outlines[2], { opacity: 0, duration: .043 }, .889)
@@ -142,6 +138,7 @@
 
     return () => {
       story.classList.remove('is-immersive');
+      scenes.forEach(scene => scene.classList.remove('is-current', 'is-past'));
       for (const name of ['header', 'distance', 'image-width', 'image-height']) {
         story.style.removeProperty('--access-' + name);
       }

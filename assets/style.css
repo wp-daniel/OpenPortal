@@ -143,8 +143,11 @@ h1 {
 .primary:hover { background: var(--action-hover); transform: translateY(-2px); }
 .primary .ico, .quiet .ico { width: 14px; height: 14px; }
 .quiet { padding-block: 12px; }
-.quiet .ico { transition: transform .25s; }
-.quiet:hover .ico { transform: translateY(3px); }
+@media (prefers-reduced-motion: no-preference) {
+  .hero-actions .ico, .text-link .ico { transition: transform .32s cubic-bezier(.2,.8,.25,1.4); }
+  .hero-actions a:is(:hover, :focus-visible) .ico { transform: translateY(3px); }
+  .text-link:is(:hover, :focus-visible) .ico { transform: translate(2px, -2px); }
+}
 .hero-art {
   position: relative;
   isolation: isolate;
@@ -310,7 +313,14 @@ h1 {
   line-height: .94;
 }
 .is-immersive .access-scenes, .is-immersive .access-scene { display: contents; }
+.is-immersive .access-scene:not(:first-child) .access-shot { clip-path: inset(0 0 0 100% round 14px); }
+.is-immersive .access-scene:not(:first-child):is(.is-current, .is-past) .access-shot { clip-path: inset(0 round 14px); }
+/* Keep the outgoing image behind the next one until the wipe finishes. */
+.is-immersive .is-past .access-shot { visibility: hidden; transition-delay: 0s, 420ms; }
 .is-immersive .access-copy {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 140ms ease, transform 180ms ease;
   grid-area: 2 / 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.26fr);
@@ -322,8 +332,15 @@ h1 {
   padding-top: clamp(12px, 2svh, 19px);
   border-top: 1px solid var(--line);
 }
+.is-immersive .is-past .access-copy { transform: translateY(-10px); }
+.is-immersive .is-current .access-copy {
+  opacity: 1;
+  transform: none;
+  transition: opacity 220ms ease 140ms, transform 320ms var(--theme-ease) 100ms;
+}
 .is-immersive .access-copy p { max-width: 48ch; margin-top: 0; }
 .is-immersive .access-shot {
+  transition: clip-path 420ms var(--theme-ease), visibility 0s;
   grid-area: 1 / 1;
   align-self: center;
   height: min(100%, calc(var(--access-width) * 690 / 1240));
@@ -607,7 +624,13 @@ h1 {
   border-top: 1px solid var(--caption);
   opacity: .55;
 }
-.quickstart-flow li + li::before { width: calc(100% - var(--node-size)); }
+.quickstart-flow li + li::before {
+  width: calc(100% - var(--node-size));
+  transform-origin: left;
+  transform: scaleX(var(--link-progress, 1));
+}
+.quickstart-flow li + li { --link-progress: 1; }
+.quickstart-flow li + li::after { opacity: calc(.55 * var(--link-progress)); }
 .quickstart-flow li + li::after { width: 6px; height: 6px; border-right: 1px solid var(--caption); transform: translate(-2px, -2.5px) rotate(45deg); }
 .quickstart-node {
   display: grid;

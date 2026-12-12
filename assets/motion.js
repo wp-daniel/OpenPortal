@@ -135,6 +135,12 @@
     const coords = original.match(/-?\d+(?:\.\d+)?/g).map(Number);
     const segments = (coords.length - 2) / 6;
     const baseline = coords[1];
+    // A round zero-length stroke stays circular even when the SVG stretches.
+    const tip = document.createElementNS(path.namespaceURI, 'path');
+    tip.setAttribute('class', path.getAttribute('class'));
+    tip.style.strokeWidth = '8px';
+    tip.style.strokeDasharray = 'none';
+    path.parentNode.append(tip);
     function split(a, b, t) { return a + (b - a) * t; }
     return {
       draw(progress, area) {
@@ -142,10 +148,12 @@
         const full = Math.floor(position);
         let d = 'M' + coords.slice(0, 2);
         let endX = coords[0];
+        let endY = coords[1];
         for (let i = 0; i < full; i++) {
           const start = 2 + i * 6;
           d += 'C' + coords.slice(start, start + 6);
           endX = coords[start + 4];
+          endY = coords[start + 5];
         }
         if (full < segments) {
           const start = full * 6;
@@ -162,11 +170,13 @@
           }
           d += 'C' + partial;
           endX = partial[4];
+          endY = partial[5];
         }
         path.setAttribute('d', d);
+        tip.setAttribute('d', progress > 0 && progress < 1 ? `M${endX},${endY}h0` : '');
         if (area) area.setAttribute('d', d + 'V' + baseline + 'H' + coords[0] + 'Z');
       },
-      restore() { path.setAttribute('d', original); },
+      restore() { path.setAttribute('d', original); tip.remove(); },
     };
   }
 
@@ -281,15 +291,21 @@
     for (const title of document.querySelectorAll('[data-rise-title]')) {
       gsap.from(title.firstElementChild, {
         y: () => Math.min(88, title.offsetHeight * .9), opacity: .25, ease: 'power2.out',
-        scrollTrigger: { trigger: title, start: 'top 98%', end: 'top 68%', scrub: true, invalidateOnRefresh: true },
+        scrollTrigger: { trigger: title, start: 'top 98%', end: 'top 68%', scrub: .28, invalidateOnRefresh: true },
       });
     }
     for (const section of document.querySelectorAll('[data-reveal]:not(.chart-motion)')) {
-      gsap.from(section, { y: 22, opacity: .45, ease: 'none',
-        scrollTrigger: { trigger: section, start: 'top 96%', end: 'top 71%', scrub: true } });
+      gsap.from(section, { y: 18, opacity: .6, ease: 'power1.out',
+        scrollTrigger: { trigger: section, start: 'top 98%', end: 'top 76%', scrub: .24 } });
     }
+    const boot = gsap.timeline({
+      scrollTrigger: { trigger: '.quickstart-flow', start: 'top 88%', toggleActions: 'play none none reset' },
+    });
+    document.querySelectorAll('.quickstart-node').forEach((node, i) => {
+      if (i) boot.from(node.parentElement, { '--link-progress': 0, duration: .32, ease: 'sine.inOut' }, i * .38 - .18);
+      boot.from(node, { y: 9, scale: .84, opacity: .35, duration: .5, ease: 'back.out(1.7)' }, i * .38);
+    });
     const paths = [...document.querySelectorAll('.chart-traces path[class]')];
-    const series = paths.map(growingSeries);
     const area = document.querySelector('.chart-traces path[fill]');
     const originalArea = area.getAttribute('d');
     const traces = area.parentNode;
@@ -297,6 +313,7 @@
     preview.querySelector('path[fill]').remove();
     preview.setAttribute('opacity', '.18');
     traces.before(preview);
+    const series = paths.map(growingSeries);
     const guide = document.createElementNS(traces.namespaceURI, 'line');
     guide.setAttribute('class', 'chart-guide');
     guide.setAttribute('x1', '0');
